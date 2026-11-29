@@ -1,9 +1,21 @@
 import React, { useState } from "react";
 import { supabase } from "../supabaseClient";
 import qrisImg from "../assets/qris.jpeg";
+import { compressImage, formatRupiah } from "../utils/formatters";
+import {
+  Check,
+  Copy,
+  Eye,
+  X,
+  Download,
+  AlertCircle,
+  ArrowRight,
+  ArrowLeft,
+  Send,
+} from "lucide-react";
 
-function InputForm({ onSuccess }) {
-  const [nominal, setNominal] = useState(20000);
+export default function InputForm({ onSuccess, onShowToast }) {
+  const [nominal, setNominal] = useState("20000");
   const [keterangan, setKeterangan] = useState("");
   const [buktiFile, setBuktiFile] = useState(null);
   const [step, setStep] = useState(1);
@@ -12,6 +24,7 @@ function InputForm({ onSuccess }) {
   const [showZoom, setShowZoom] = useState(false);
   const [copied, setCopied] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState(null);
 
   const nomorDana = "083153755970";
   const namaPemilik = "Santio Aril";
@@ -19,26 +32,24 @@ function InputForm({ onSuccess }) {
   const handleCopyNomor = () => {
     navigator.clipboard.writeText(nomorDana);
     setCopied(true);
+    if (onShowToast) onShowToast("Nomor DANA berhasil disalin!", "success");
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Fungsi mengubah file gambar menjadi Base64
-  const convertToBase64 = (file) => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.readAsDataURL(file);
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = (error) => reject(error);
-    });
+  const handleNominalChange = (e) => {
+    let raw = e.target.value.replace(/[^0-9]/g, "");
+    if (raw.startsWith("0")) raw = raw.substring(1);
+    setNominal(raw);
   };
 
-  // Validasi real-time untuk input nominal
-  const handleNominalChange = (e) => {
-    let rawValue = e.target.value.replace(/[^0-9]/g, ""); // Hanya izinkan angka
-    if (rawValue.startsWith("0")) {
-      rawValue = rawValue.substring(1); // Cegah awalan 0
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setBuktiFile(file);
+      // Create local preview URL
+      const url = URL.createObjectURL(file);
+      setPreviewUrl(url);
     }
-    setNominal(rawValue);
   };
 
   const handleLanjutKonfirmasi = (e) => {
@@ -46,9 +57,8 @@ function InputForm({ onSuccess }) {
     setErrorMsg("");
 
     const numericAmount = parseInt(nominal) || 0;
-
     if (numericAmount < 10000) {
-      setErrorMsg("Minimal pembayaran adalah Rp 10.000.");
+      setErrorMsg("Minimal pembayaran kas adalah Rp 10.000.");
       return;
     }
 
@@ -70,23 +80,19 @@ function InputForm({ onSuccess }) {
     setErrorMsg("");
 
     try {
-      const savedUser = JSON.parse(sessionStorage.getItem("user")) || {};
+      const savedUser = JSON.parse(sessionStorage.getItem("user") || "{}");
       const currentUserName = savedUser.name || "Anggota";
-
       const numericAmount = parseInt(nominal) || 0;
 
-      if (numericAmount <= 0) {
-        throw new Error("Nominal tidak valid.");
-      }
+      if (numericAmount <= 0) throw new Error("Nominal tidak valid.");
 
+      // CLIENT-SIDE IMAGE COMPRESSION: Resize and compress to avoid huge memory / payload
       let base64Image = "";
       if (buktiFile) {
-        base64Image = await convertToBase64(buktiFile);
+        base64Image = await compressImage(buktiFile, 800, 0.65);
       }
 
       const todayDate = new Date().toISOString().split("T")[0];
-
-      // PERBAIKAN: Gunakan spasi aman, hindari karakter pindah baris
       const finalPayerName = keterangan.trim()
         ? `${currentUserName} - ${keterangan.trim()}`
         : currentUserName;
@@ -106,21 +112,25 @@ function InputForm({ onSuccess }) {
 
       if (error) throw error;
 
-      alert(
-        `Konfirmasi terkirim! Pembayaran dari ${currentUserName} sebesar Rp ${numericAmount.toLocaleString(
-          "id-ID"
-        )} berhasil dikirim. Menunggu verifikasi admin.`
-      );
+      if (onShowToast) {
+        onShowToast(
+          `Pembayaran Rp ${formatRupiah(numericAmount)} berhasil dikirim! Menunggu verifikasi admin.`,
+          "success"
+        );
+      }
 
+      // Reset form
       setKeterangan("");
-      setNominal(20000);
+      setNominal("20000");
       setBuktiFile(null);
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      setPreviewUrl(null);
       setStep(1);
 
       if (onSuccess) onSuccess();
     } catch (err) {
-      console.error("Gagal menyimpan transaksi:", err);
-      setErrorMsg(err.message || "Gagal mengirim data ke database Supabase.");
+      console.error("Gagal simpan transaksi:", err);
+      setErrorMsg(err.message || "Gagal mengirim data. Silakan coba lagi.");
     } finally {
       setLoading(false);
     }
@@ -128,78 +138,48 @@ function InputForm({ onSuccess }) {
 
   return (
     <div>
+      {/* Zoom QRIS Modal */}
       {showZoom && !imgError && (
         <div
           onClick={() => setShowZoom(false)}
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            width: "100vw",
-            height: "100vh",
-            backgroundColor: "rgba(0, 0, 0, 0.9)",
-            zIndex: 99999,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            cursor: "zoom-out",
-            padding: "20px",
-          }}
+          className="fixed inset-0 bg-black/85 backdrop-blur-sm z-[99999] flex items-center justify-center p-4 animate-fade-up"
         >
           <div
-            style={{ position: "relative", textAlign: "center" }}
             onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-zinc-900 border border-zinc-700 rounded-2xl p-5 shadow-2xl text-center"
           >
-            <img
-              src={qrisImg}
-              alt="QRIS DANA Zoom"
-              style={{
-                maxWidth: "90vw",
-                maxHeight: "75vh",
-                borderRadius: "16px",
-                boxShadow: "0 0 25px rgba(255,255,255,0.2)",
-                background: "#fff",
-                padding: "12px",
-              }}
-            />
-            <div
-              style={{
-                marginTop: "16px",
-                display: "flex",
-                gap: "10px",
-                justifyContent: "center",
-              }}
-            >
+            <div className="flex justify-between items-center mb-3">
+              <span className="text-xs font-bold text-white uppercase tracking-wider">
+                Scan QRIS DANA
+              </span>
+              <button
+                onClick={() => setShowZoom(false)}
+                className="text-zinc-400 hover:text-white p-1 rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="bg-white p-3 rounded-xl overflow-hidden shadow-inner">
+              <img
+                src={qrisImg}
+                alt="QRIS DANA"
+                className="w-full h-auto object-contain max-h-[55vh] mx-auto rounded-lg"
+              />
+            </div>
+            <div className="flex gap-2 mt-4">
               <a
                 href={qrisImg}
                 download="QRIS_DANA_Santio_Aril.jpeg"
-                style={{
-                  background: "#2563eb",
-                  color: "#fff",
-                  padding: "10px 16px",
-                  borderRadius: "8px",
-                  textDecoration: "none",
-                  fontWeight: "bold",
-                  fontSize: "13px",
-                }}
+                className="flex-1 py-2 px-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition border border-zinc-700"
               >
-                📥 Unduh QRIS
+                <Download className="w-3.5 h-3.5" />
+                <span>Unduh</span>
               </a>
               <button
                 onClick={() => setShowZoom(false)}
-                style={{
-                  background: "#dc2626",
-                  color: "#fff",
-                  border: "none",
-                  padding: "10px 16px",
-                  borderRadius: "8px",
-                  fontWeight: "bold",
-                  fontSize: "13px",
-                  cursor: "pointer",
-                }}
+                className="flex-1 py-2 px-3 bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold rounded-xl transition"
               >
-                ✖ Tutup
+                Tutup
               </button>
             </div>
           </div>
@@ -207,166 +187,95 @@ function InputForm({ onSuccess }) {
       )}
 
       {step === 1 ? (
-        <>
-          <p style={{ fontSize: "13px", color: "#a1a1aa", marginBottom: "16px" }}>
-            Scan QR Code DANA atau gunakan Nomor DANA di bawah untuk melakukan transfer.
+        <div>
+          <p className="text-xs text-zinc-400 mb-3">
+            Transfer kas melalui QRIS DANA atau transfer nomor DANA di bawah:
           </p>
 
-          <div
-            style={{
-              textAlign: "center",
-              marginBottom: "20px",
-              background: "#18181b",
-              border: "1px solid #27272a",
-              padding: "16px",
-              borderRadius: "12px",
-            }}
-          >
+          {/* QRIS & Rekening Info Box */}
+          <div className="p-3.5 sm:p-4 rounded-xl bg-zinc-950/80 border border-zinc-800 text-center mb-4">
             {!imgError ? (
               <div
                 onClick={() => setShowZoom(true)}
-                style={{ cursor: "zoom-in", position: "relative", display: "inline-block" }}
-                title="Klik untuk memperbesar gambar QRIS"
+                className="cursor-pointer relative inline-block group"
+                title="Klik untuk memperbesar QRIS"
               >
                 <img
                   src={qrisImg}
-                  alt="QR DANA Pembayaran Kas"
+                  alt="QRIS DANA"
                   onError={() => setImgError(true)}
-                  style={{
-                    maxWidth: "100%",
-                    height: "220px",
-                    objectFit: "contain",
-                    borderRadius: "8px",
-                  }}
+                  className="w-44 sm:w-48 h-auto mx-auto rounded-lg bg-white p-1.5 shadow-sm group-hover:scale-102 transition duration-200"
                 />
-                <span
-                  style={{
-                    position: "absolute",
-                    bottom: "10px",
-                    right: "10px",
-                    background: "rgba(0,0,0,0.75)",
-                    color: "#fff",
-                    padding: "4px 8px",
-                    borderRadius: "6px",
-                    fontSize: "10px",
-                    fontWeight: "bold",
-                  }}
-                >
-                  🔍 Perbesar / Zoom
+                <span className="absolute bottom-2 right-2 bg-black/80 text-white px-2 py-0.5 rounded text-[10px] font-medium flex items-center gap-1">
+                  <Eye className="w-3 h-3" /> Perbesar
                 </span>
               </div>
             ) : (
-              <div
-                style={{
-                  padding: "20px",
-                  background: "#09090b",
-                  borderRadius: "12px",
-                  border: "1px dashed #27272a",
-                }}
-              >
-                <div style={{ fontSize: "32px", marginBottom: "8px" }}>📲</div>
-                <div style={{ fontSize: "13px", fontWeight: "700", color: "#f4f4f5" }}>
-                  Pembayaran Via DANA
-                </div>
+              <div className="py-6 text-zinc-400 text-xs">
+                QRIS DANA siap dipindai
               </div>
             )}
 
-            <div
-              style={{
-                marginTop: "14px",
-                paddingTop: "12px",
-                borderTop: "1px dashed #27272a",
-                color: "#f4f4f5",
-                textAlign: "center",
-              }}
-            >
-              <p style={{ margin: "0 0 4px 0", fontSize: "12px", color: "#3b82f6", fontWeight: "bold" }}>
-                ● Transfer DANA a.n. {namaPemilik}
-              </p>
-              <div
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "8px",
-                  background: "#09090b",
-                  border: "1px solid #27272a",
-                  padding: "6px 12px",
-                  borderRadius: "8px",
-                  marginTop: "6px",
-                }}
-              >
-                <span
-                  style={{
-                    fontWeight: "700",
-                    fontSize: "15px",
-                    color: "#f4f4f5",
-                    fontFamily: "monospace",
-                  }}
-                >
+            <div className="mt-3 pt-3 border-t border-zinc-800/80">
+              <div className="text-xs font-bold text-orange-400">
+                Transfer DANA a.n. {namaPemilik}
+              </div>
+              <div className="inline-flex items-center gap-2 mt-2 px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-750">
+                <span className="font-mono text-xs sm:text-sm font-bold text-zinc-100">
                   {nomorDana}
                 </span>
                 <button
                   type="button"
                   onClick={handleCopyNomor}
-                  style={{
-                    background: copied ? "#16a34a" : "#2563eb",
-                    color: "#fff",
-                    border: "none",
-                    padding: "4px 10px",
-                    borderRadius: "6px",
-                    fontSize: "11px",
-                    fontWeight: "600",
-                    cursor: "pointer",
-                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 transition ${
+                    copied
+                      ? "bg-emerald-600 text-white"
+                      : "bg-orange-600 hover:bg-orange-500 text-white"
+                  }`}
                 >
-                  {copied ? "✓ Tersalin" : "📋 Salin"}
+                  {copied ? (
+                    <>
+                      <Check className="w-3 h-3" /> Tersalin
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" /> Salin
+                    </>
+                  )}
                 </button>
               </div>
             </div>
           </div>
 
           {errorMsg && (
-            <div
-              style={{
-                background: "#270f11",
-                border: "1px solid #7f1d1d",
-                color: "#fca5a5",
-                padding: "10px 14px",
-                borderRadius: "8px",
-                fontSize: "12px",
-                marginBottom: "16px",
-              }}
-            >
-              ⚠️ {errorMsg}
+            <div className="flex items-center gap-2 p-3 mb-3.5 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-200 text-xs">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+              <span>{errorMsg}</span>
             </div>
           )}
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "16px" }}>
+          {/* Quick Nominal Buttons */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3.5">
             {[20000, 25000, 50000, 100000].map((val) => (
               <button
                 key={val}
                 type="button"
-                onClick={() => setNominal(val)}
-                style={{
-                  padding: "10px",
-                  background: Number(nominal) === val ? "#2563eb" : "#18181b",
-                  color: "#fff",
-                  border: Number(nominal) === val ? "1px solid #3b82f6" : "1px solid #27272a",
-                  borderRadius: "8px",
-                  fontWeight: "600",
-                  fontSize: "13px",
-                  cursor: "pointer",
-                }}
+                onClick={() => setNominal(String(val))}
+                className={`py-2 px-2.5 rounded-xl text-xs font-bold transition border ${
+                  Number(nominal) === val
+                    ? "bg-orange-600 text-white border-orange-500 shadow-md shadow-orange-950/30"
+                    : "bg-zinc-950 text-zinc-300 hover:text-white border-zinc-800 hover:border-zinc-700"
+                }`}
               >
-                Rp {val.toLocaleString("id-ID")}
+                Rp {formatRupiah(val)}
               </button>
             ))}
           </div>
 
-          <form onSubmit={handleLanjutKonfirmasi}>
-            <div style={{ marginBottom: "14px" }}>
-              <label style={{ display: "block", fontSize: "11px", color: "#a1a1aa", marginBottom: "6px", fontWeight: "600" }}>
-                Nominal Kustom (Rp)
+          <form onSubmit={handleLanjutKonfirmasi} className="space-y-3">
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                Nominal Transfer (Rp)
               </label>
               <input
                 type="text"
@@ -375,166 +284,119 @@ function InputForm({ onSuccess }) {
                 onChange={handleNominalChange}
                 required
                 placeholder="Contoh: 20000"
-                style={{
-                  width: "100%",
-                  padding: "10px 12px",
-                  background: "#111111",
-                  border: "1px solid #333",
-                  color: "#ffffff",
-                  borderRadius: "8px",
-                  boxSizing: "border-box",
-                  outline: "none",
-                  fontSize: "15px",
-                  fontWeight: "600",
-                  letterSpacing: "1px",
-                }}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-orange-500 text-sm font-mono font-bold text-white outline-none transition"
               />
             </div>
 
-            <div style={{ marginBottom: "14px" }}>
-              <label style={{ display: "block", fontSize: "11px", color: "#a1a1aa", marginBottom: "6px", fontWeight: "600" }}>
-                Catatan / Keterangan Pembayaran (Opsional)
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                Keterangan / Bulan Kas (Opsional)
               </label>
               <input
                 type="text"
-                placeholder="Contoh: Kas Bulan Mei"
                 value={keterangan}
                 onChange={(e) => setKeterangan(e.target.value)}
-                style={{
-                  width: "100%",
-                  padding: "10px 12px",
-                  background: "#18181b",
-                  border: "1px solid #27272a",
-                  color: "#f4f4f5",
-                  borderRadius: "8px",
-                  boxSizing: "border-box",
-                  outline: "none",
-                  fontSize: "13px",
-                }}
+                placeholder="Contoh: Kas Bulan November"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-orange-500 text-xs text-white placeholder-zinc-500 outline-none transition"
               />
             </div>
 
-            <div style={{ marginBottom: "20px" }}>
-              <label style={{ display: "block", fontSize: "11px", color: "#a1a1aa", marginBottom: "6px", fontWeight: "600" }}>
-                Unggah Bukti Transfer (Screenshot)
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                Unggah Bukti Transfer
               </label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => setBuktiFile(e.target.files[0])}
-                required
-                style={{
-                  width: "100%",
-                  padding: "8px",
-                  background: "#18181b",
-                  border: "1px solid #27272a",
-                  color: "#a1a1aa",
-                  borderRadius: "8px",
-                  fontSize: "12px",
-                }}
-              />
+              <div className="relative">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                  required
+                  className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-400 file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-zinc-800 file:text-zinc-200 hover:file:bg-zinc-700 cursor-pointer"
+                />
+              </div>
+              {previewUrl && (
+                <div className="mt-2 flex items-center gap-2 p-2 rounded-lg bg-zinc-950 border border-zinc-800">
+                  <img
+                    src={previewUrl}
+                    alt="Preview"
+                    className="w-10 h-10 object-cover rounded-md"
+                  />
+                  <span className="text-[11px] text-emerald-400 font-medium truncate flex-1">
+                    ✓ Gambar bukti dipilih
+                  </span>
+                </div>
+              )}
             </div>
 
             <button
               type="submit"
-              style={{
-                width: "100%",
-                padding: "12px",
-                background: "#2563eb",
-                color: "#fff",
-                border: "none",
-                borderRadius: "8px",
-                fontWeight: "700",
-                cursor: "pointer",
-                fontSize: "13px",
-              }}
+              className="w-full py-3 px-4 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs uppercase tracking-wider transition shadow-lg shadow-orange-950/40 flex items-center justify-center gap-2 cursor-pointer mt-2"
             >
-              Lanjut ke Konfirmasi Pembayaran →
+              <span>Lanjut Konfirmasi</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
           </form>
-        </>
+        </div>
       ) : (
-        <div style={{ background: "#18181b", padding: "18px", borderRadius: "10px", border: "1px solid #27272a" }}>
-          <h4 style={{ color: "#f4f4f5", marginTop: "0", marginBottom: "12px", fontSize: "14px" }}>🔍 Periksa Sebelum Mengirim</h4>
+        /* Step 2: Konfirmasi */
+        <div className="p-4 rounded-xl bg-zinc-950 border border-zinc-800">
+          <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-3">
+            Periksa Rincian Sebelum Kirim
+          </h4>
 
           {errorMsg && (
-            <div
-              style={{
-                background: "#270f11",
-                border: "1px solid #7f1d1d",
-                color: "#fca5a5",
-                padding: "10px 14px",
-                borderRadius: "8px",
-                fontSize: "12px",
-                marginBottom: "14px",
-              }}
-            >
-              ⚠️ {errorMsg}
+            <div className="flex items-center gap-2 p-3 mb-3 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-200 text-xs">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+              <span>{errorMsg}</span>
             </div>
           )}
 
-          <div style={{ fontSize: "12px", color: "#a1a1aa", marginBottom: "8px" }}>
-            <b style={{ color: "#f4f4f5" }}>Keterangan:</b> {keterangan || "-"}
-          </div>
-          <div style={{ fontSize: "12px", color: "#a1a1aa", marginBottom: "8px" }}>
-            <b style={{ color: "#f4f4f5" }}>Nominal Kas:</b> Rp {parseInt(nominal || 0).toLocaleString("id-ID")}
-          </div>
-          <div style={{ fontSize: "12px", color: "#a1a1aa", marginBottom: "14px" }}>
-            <b style={{ color: "#f4f4f5" }}>Bukti File:</b> {buktiFile ? buktiFile.name : "-"}
-          </div>
-
-          <div
-            style={{
-              background: "rgba(37, 99, 235, 0.12)",
-              padding: "10px",
-              borderRadius: "6px",
-              fontSize: "11px",
-              color: "#93c5fd",
-              marginBottom: "16px",
-            }}
-          >
-            Data akan terkirim dengan status <b>Pending</b>. Admin akan mengecek screenshot bukti sebelum menyetujui.
+          <div className="space-y-2 text-xs divide-y divide-zinc-850">
+            <div className="flex justify-between py-1.5">
+              <span className="text-zinc-400">Nominal Kas:</span>
+              <span className="font-mono font-bold text-emerald-400 text-sm">
+                Rp {formatRupiah(nominal)}
+              </span>
+            </div>
+            <div className="flex justify-between py-1.5">
+              <span className="text-zinc-400">Keterangan:</span>
+              <span className="font-semibold text-white">
+                {keterangan.trim() || "-"}
+              </span>
+            </div>
+            <div className="flex justify-between py-1.5">
+              <span className="text-zinc-400">Bukti Transfer:</span>
+              <span className="text-zinc-300 truncate max-w-[180px]">
+                {buktiFile?.name || "-"}
+              </span>
+            </div>
           </div>
 
-          <div style={{ display: "flex", gap: "10px" }}>
+          <div className="p-3 my-3.5 rounded-xl bg-orange-500/10 border border-orange-500/20 text-[11px] text-orange-200">
+            Pembayaran akan dikirim dengan status <b>Menunggu Verifikasi</b>. Admin
+            akan memeriksa bukti sebelum saldo disetujui.
+          </div>
+
+          <div className="flex gap-2.5">
             <button
               type="button"
               onClick={() => {
                 setErrorMsg("");
                 setStep(1);
               }}
-              style={{
-                flex: 1,
-                padding: "10px",
-                background: "#27272a",
-                color: "#f4f4f5",
-                border: "none",
-                borderRadius: "8px",
-                fontWeight: "600",
-                fontSize: "12px",
-                cursor: "pointer",
-              }}
+              className="flex-1 py-2.5 px-3 rounded-xl bg-zinc-850 hover:bg-zinc-800 text-zinc-300 text-xs font-semibold transition border border-zinc-700 flex items-center justify-center gap-1.5"
             >
-              ← Kembali
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Kembali</span>
             </button>
             <button
               type="button"
               disabled={loading}
               onClick={handleSimpanTransaksi}
-              style={{
-                flex: 1,
-                padding: "10px",
-                background: "#16a34a",
-                color: "#fff",
-                border: "none",
-                borderRadius: "8px",
-                fontWeight: "700",
-                fontSize: "12px",
-                cursor: loading ? "wait" : "pointer",
-                opacity: loading ? 0.7 : 1,
-              }}
+              className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow-lg shadow-emerald-950/40 flex items-center justify-center gap-1.5 disabled:opacity-50"
             >
-              {loading ? "Mengirim..." : "Kirim Sekarang ✓"}
+              <Send className="w-3.5 h-3.5" />
+              <span>{loading ? "Mengirim..." : "Kirim Sekarang"}</span>
             </button>
           </div>
         </div>
@@ -542,5 +404,3 @@ function InputForm({ onSuccess }) {
     </div>
   );
 }
-
-export default InputForm;
