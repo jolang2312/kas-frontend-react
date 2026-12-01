@@ -295,8 +295,15 @@ export default function App() {
       {/* Floating Toast Notification */}
       <Toast toast={toast} onClose={() => setToast(null)} />
 
-      {/* ⬇️⬇️ CHATBOT WIDGET (hanya muncul saat user login) ⬇️⬇️ */}
-      {user && <ChatBot user={user} kas={kas} />}
+      {/* ⬇️⬇️ CHATBOT WIDGET (Fixed: Menambahkan props fungsi) ⬇️⬇️ */}
+      {user && (
+        <ChatBot 
+          user={user} 
+          kas={kas} 
+          onRegisterMember={handleTambahAnggota} 
+          onChangePassword={handleUpdateProfile} 
+        />
+      )}
 
       {/* Proof Preview Modal */}
       <ProofModal
