@@ -3,6 +3,7 @@ import { supabase } from "./supabaseClient";
 import logoImg from "./assets/logo.jpeg";
 import { useKasData } from "./hooks/useKasData";
 import { exportToCSV, printReport } from "./utils/exportUtils";
+import ChatBot from "./components/ChatBot";
 import { getCurrentMonthRange, getLabelPeriode } from "./utils/formatters";
 
 // Components
@@ -293,6 +294,9 @@ export default function App() {
 
       {/* Floating Toast Notification */}
       <Toast toast={toast} onClose={() => setToast(null)} />
+
+      {/* ⬇️⬇️ CHATBOT WIDGET (hanya muncul saat user login) ⬇️⬇️ */}
+      {user && <ChatBot user={user} kas={kas} />}
 
       {/* Proof Preview Modal */}
       <ProofModal
