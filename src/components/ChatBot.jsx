@@ -3,7 +3,6 @@ import { supabase } from "../supabaseClient";
 
 /* -------------------- Helper -------------------- */
 const rp = (n) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(n) || 0);
-const fmtDate = (d) => { if (!d) return "-"; try { return new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }); } catch { return String(d); } };
 const normalize = (s) => (s || "").toLowerCase().replace(/[^\w\s]/g, " ").replace(/\s+/g, " ").trim();
 const has = (t, ...pats) => pats.some((p) => p.test(t));
 
@@ -14,28 +13,51 @@ const getSupabaseToken = async () => {
   } catch { return null; }
 };
 
-// Text-to-Speech (Suara Bot)
+// Text-to-Speech
 const speakText = (text) => {
   if (!("speechSynthesis" in window)) return;
-  window.speechSynthesis.cancel(); // Hentikan suara sebelumnya
-  const cleanText = text.replace(/\[.*?\]/g, "").replace(/[*#]/g, ""); // Hapus format markdown
+  window.speechSynthesis.cancel();
+  const cleanText = text.replace(/\[.*?\]/g, "").replace(/[*#]/g, "");
   const utterance = new SpeechSynthesisUtterance(cleanText);
   utterance.lang = "id-ID";
   utterance.rate = 1.0;
   window.speechSynthesis.speak(utterance);
 };
 
-/* -------------------- Rule-based fallback -------------------- */
+/* -------------------- Rule-based fallback (Diperkaya) -------------------- */
 const buildReply = (rawQ, user, kas) => {
   const t = normalize(rawQ);
   const isAdmin = !!kas?.isAdmin;
 
-  if (has(t, /\b(halo|hai|hi|hello|assalam)\b/)) return `Halo ${user?.name || "kak"}! 👋\nAda yang bisa saya bantu?`;
-  if (has(t, /\b(daftar anggota|tambah anggota|tambah user|registrasi)\b/)) return isAdmin ? "[ACTION:ADD_MEMBER]" : "Maaf, hanya Admin yang bisa mendaftarkan anggota baru.";
-  if (has(t, /\b(ganti password|lupa password|reset password|ubah sandi)\b/)) return "[ACTION:CHANGE_PASSWORD]";
-  if (has(t, /\b(saldo|kas bersih)\b/)) return `💰 Saldo bersih saat ini: ${rp(kas?.saldoBersih)}`;
+  // 1. SAPAAN & FITUR
+  if (has(t, /\b(halo|hai|hi|hello|assalam|pagi|siang|malam)\b/)) 
+    return `Halo ${user?.name || "kak"}! 👋\nAda yang bisa saya bantu?`;
   
-  return "Maaf, saya belum paham. Coba tanya 'berapa saldo' atau 'ganti password'. [ESCALATE]";
+  if (has(t, /\b(fitur|fitur apa|bisa apa|menu|help|bantuan)\b/)) 
+    return "🤖 *Fitur Asisten Kas:*\n" +
+           "• 💰 Cek Saldo & Ringkasan Kas\n" +
+           "• 📄 Cek Status Transaksi\n" +
+           "• 🖼️ Analisis Bukti Transfer (Kirim Gambar)\n" +
+           "• 🔑 Ganti Password\n" +
+           (isAdmin ? "• 👥 Tambah Anggota Baru\n" : "") +
+           "• 💬 Hubungi Admin (via WhatsApp)\n\n" +
+           "Silakan ketik perintah atau gunakan menu di bawah!";
+
+  // 2. AKSI (ACTION TOKENS)
+  if (has(t, /\b(daftar anggota|tambah anggota|tambah user|registrasi)\b/)) {
+    return isAdmin ? "[ACTION:ADD_MEMBER]" : "Maaf, hanya Admin yang bisa mendaftarkan anggota baru.";
+  }
+  if (has(t, /\b(ganti password|lupa password|reset password|ubah sandi)\b/)) 
+    return "[ACTION:CHANGE_PASSWORD]";
+
+  // 3. KAS & TRANSAKSI
+  if (has(t, /\b(saldo|kas bersih)\b/)) 
+    return `💰 Saldo bersih saat ini: ${rp(kas?.saldoBersih)}`;
+  if (has(t, /\b(pending|menunggu|belum verifikasi)\b/)) 
+    return `⏳ Ada ${kas?.pendingCount || 0} transaksi menunggu verifikasi.`;
+  
+  // 4. ESKALASI
+  return "Maaf, saya belum paham maksud Anda. 🤔\nSilakan hubungi Admin jika butuh bantuan lebih lanjut. [ESCALATE]";
 };
 
 /* -------------------- Build AI context -------------------- */
@@ -61,15 +83,12 @@ export default function ChatBot({ user, kas, onRegisterMember, onChangePassword 
   const [typing, setTyping] = useState(false);
   const [messages, setMessages] = useState([]);
   
-  // State Machine untuk Aksi
-  const [botMode, setBotMode] = useState("CHAT");
+  const [botMode, setBotMode] = useState("CHAT"); // CHAT, ADD_MEMBER_NAME, ADD_MEMBER_EMAIL, ADD_MEMBER_PASS, CHANGE_PASS
   const [formData, setFormData] = useState({});
 
-  // State untuk Gambar & Voice
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
   const [autoSpeak, setAutoSpeak] = useState(false);
-
   const [aiMode, setAiMode] = useState(true);
   const [aiAvailable, setAiAvailable] = useState(true);
   const [activeCategory, setActiveCategory] = useState("umum");
@@ -78,24 +97,19 @@ export default function ChatBot({ user, kas, onRegisterMember, onChangePassword 
   const inputRef = useRef(null);
   const fileInputRef = useRef(null);
 
-  // Greeting Awal
   useEffect(() => {
     setMessages([{
       from: "bot",
-      text: `Halo ${user?.name || "kak"} 👋\nSaya asisten virtual Kas Organisasi.\n\nSaya bisa bantu cek saldo, ganti password, atau analisis **Bukti Transfer** (kirim gambar).`,
+      text: `Halo ${user?.name || "kak"} 👋\nSaya Asisten Kas AI.\n\nSaya bisa bantu cek saldo, analisis **bukti transfer**, ganti password, atau daftarkan anggota baru. Ketik "fitur" untuk melihat semua kemampuan saya.`,
     }]);
   }, [user?.id]);
 
   useEffect(() => { if (open) endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, typing, open]);
   useEffect(() => { if (open) setTimeout(() => inputRef.current?.focus(), 60); }, [open]);
 
-  // Fungsi memproses aksi (Action Tokens)
   const handleAction = (actionType) => {
     if (actionType === "ADD_MEMBER") {
-      if (!kas?.isAdmin) {
-        setMessages((m) => [...m, { from: "bot", text: "⚠️ Maaf, hanya Admin yang bisa mendaftarkan anggota baru." }]);
-        return;
-      }
+      if (!kas?.isAdmin) return setMessages((m) => [...m, { from: "bot", text: "⚠️ Maaf, hanya Admin yang bisa mendaftarkan anggota." }]);
       setBotMode("ADD_MEMBER_NAME");
       setMessages((m) => [...m, { from: "bot", text: "Baik, mari daftarkan anggota baru.\nSiapa **Nama Lengkap** anggota baru?" }]);
     } 
@@ -105,22 +119,12 @@ export default function ChatBot({ user, kas, onRegisterMember, onChangePassword 
     }
   };
 
-  // Konversi File Gambar ke Base64
   const handleImageChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    
-    // Batas ukuran 2MB
-    if (file.size > 2 * 1024 * 1024) {
-      alert("Ukuran gambar maksimal 2MB");
-      return;
-    }
-
+    if (file.size > 2 * 1024 * 1024) return alert("Ukuran gambar maksimal 2MB");
     const reader = new FileReader();
-    reader.onloadend = () => {
-      setImagePreview(reader.result);
-      setImageFile(file);
-    };
+    reader.onloadend = () => { setImagePreview(reader.result); setImageFile(file); };
     reader.readAsDataURL(file);
   };
 
@@ -130,19 +134,15 @@ export default function ChatBot({ user, kas, onRegisterMember, onChangePassword 
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  /* -------------------- Core Logic: Ask -------------------- */
   const ask = useCallback(
     async (question) => {
       const q = (question ?? input).trim();
       if (!q && !imageFile) return;
       
       setInput("");
-      
-      // Tampilkan pesan user (dengan gambar jika ada)
       setMessages((m) => [...m, { from: "user", text: q, image: imagePreview }]);
-      
       const currentImageBase64 = imagePreview;
-      clearImage(); // Reset preview setelah dikirim
+      clearImage();
 
       // ==========================================
       // STATE MACHINE: Formulir Aksi
@@ -154,10 +154,7 @@ export default function ChatBot({ user, kas, onRegisterMember, onChangePassword 
         return;
       }
       if (botMode === "ADD_MEMBER_EMAIL") {
-        if (!q.includes("@")) {
-          setMessages((m) => [...m, { from: "bot", text: "Format email tidak valid. Silakan ketik ulang Email:" }]);
-          return;
-        }
+        if (!q.includes("@")) return setMessages((m) => [...m, { from: "bot", text: "Format email tidak valid. Ketik ulang Email:" }]);
         setFormData({ ...formData, email: q });
         setBotMode("ADD_MEMBER_PASS");
         setMessages((m) => [...m, { from: "bot", text: `Email: ${q}.\nTerakhir, tentukan **Password** awal:` }]);
@@ -205,7 +202,7 @@ export default function ChatBot({ user, kas, onRegisterMember, onChangePassword 
               body: JSON.stringify({ 
                 question: q || "Tolong analisis gambar ini.",
                 context: buildContext(user, kas),
-                imageBase64: currentImageBase64 // Kirim gambar ke backend
+                imageBase64: currentImageBase64
               }),
             });
 
@@ -214,11 +211,9 @@ export default function ChatBot({ user, kas, onRegisterMember, onChangePassword 
               if (data?.reply) {
                 let replyText = data.reply;
                 
-                // Cek Action Token
                 if (replyText.includes("[ACTION:ADD_MEMBER]")) { handleAction("ADD_MEMBER"); setTyping(false); return; }
                 if (replyText.includes("[ACTION:CHANGE_PASSWORD]")) { handleAction("CHANGE_PASSWORD"); setTyping(false); return; }
                 
-                // Cek Eskalasi
                 const needEscalation = replyText.includes("[ESCALATE]");
                 replyText = replyText.replace("[ESCALATE]", "").trim();
 
@@ -275,7 +270,6 @@ export default function ChatBot({ user, kas, onRegisterMember, onChangePassword 
               </div>
             </div>
             <div className="flex items-center gap-2">
-              {/* Toggle Suara Bot */}
               <button onClick={() => setAutoSpeak(!autoSpeak)} className={`text-sm px-1.5 py-1 rounded ${autoSpeak ? "bg-white/20 text-white" : "text-white/50"}`} title="Suara Bot">
                 {autoSpeak ? "🔊" : "🔇"}
               </button>
@@ -288,14 +282,13 @@ export default function ChatBot({ user, kas, onRegisterMember, onChangePassword 
             {messages.map((m, i) => (
               <div key={i} className={`flex flex-col ${m.from === "user" ? "items-end" : "items-start"}`}>
                 <div className={`max-w-[85%] px-3 py-2 rounded-2xl whitespace-pre-line leading-relaxed ${m.from === "user" ? "bg-orange-500 text-white rounded-br-sm" : "bg-zinc-800 text-zinc-100 rounded-bl-sm"}`}>
-                  {/* Render Gambar di Bubble */}
                   {m.image && <img src={m.image} alt="Upload" className="w-full h-auto rounded-lg mb-2 max-h-40 object-cover border border-white/20" />}
                   {m.text}
                 </div>
                 
-                {/* Tombol Eskalasi Admin jika AI menyerah */}
+                {/* Tombol Eskalasi Admin (Nomor WA Diperbarui) */}
                 {m.escalate && (
-                  <a href="https://wa.me/6281234567890?text=Halo%20Admin,%20saya%20butuh%20bantuan%20di%20aplikasi%20Kas" target="_blank" rel="noreferrer" className="mt-1 bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg text-[10px] font-bold flex items-center gap-1">
+                  <a href="https://wa.me/6285736455517?text=Halo%20Admin,%20saya%20butuh%20bantuan%20di%20aplikasi%20Kas" target="_blank" rel="noreferrer" className="mt-1 bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg text-[10px] font-bold flex items-center gap-1">
                     💬 Hubungi Admin (WhatsApp)
                   </a>
                 )}
@@ -316,7 +309,7 @@ export default function ChatBot({ user, kas, onRegisterMember, onChangePassword 
             </div>
           )}
 
-          {/* Preview Gambar sebelum kirim */}
+          {/* Preview Gambar */}
           {imagePreview && (
             <div className="px-3 py-2 bg-zinc-900 border-t border-zinc-800 flex items-center gap-2 shrink-0">
               <img src={imagePreview} alt="Preview" className="w-12 h-12 object-cover rounded-md border border-zinc-700" />
@@ -327,7 +320,6 @@ export default function ChatBot({ user, kas, onRegisterMember, onChangePassword 
 
           {/* Input Area */}
           <div className="p-2 border-t border-zinc-800 flex gap-2 items-center shrink-0">
-            {/* Tombol Upload Gambar */}
             <input type="file" accept="image/*" hidden ref={fileInputRef} onChange={handleImageChange} />
             <button onClick={() => fileInputRef.current?.click()} className="w-9 h-9 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-lg hover:bg-zinc-800" title="Unggah Gambar">
               📎
