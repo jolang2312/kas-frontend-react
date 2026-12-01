@@ -1,4 +1,4 @@
-import React, { useState, Suspense, lazy } from "react";
+import React, { Component, useState, Suspense, lazy } from "react";
 import { supabase } from "./supabaseClient";
 import logoImg from "./assets/logo.jpeg";
 import { useKasData } from "./hooks/useKasData";
@@ -20,6 +20,39 @@ import Toast from "./components/Toast";
 
 // Lazy-loaded Admin Dashboard for minimal initial bundle size on mobile
 const AdminDashboard = lazy(() => import("./components/AdminDashboard"));
+
+// ⬇️ ERROR BOUNDARY: Mencegah layar hitam total jika ada error React
+class ErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+  componentDidCatch(error, errorInfo) {
+    console.error("React Error Boundary caught:", error, errorInfo);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#030306] flex flex-col items-center justify-center text-white p-5">
+          <h1 className="text-2xl font-bold text-red-500 mb-2">Ups, terjadi kesalahan sistem!</h1>
+          <p className="text-zinc-400 text-sm mb-4 text-center max-w-md">
+            Aplikasi mengalami error saat memuat data. Silakan refresh halaman ini.
+          </p>
+          <button 
+            onClick={() => window.location.reload()} 
+            className="bg-orange-500 hover:bg-orange-600 px-4 py-2 rounded-lg font-bold text-sm transition-colors"
+          >
+            Refresh Halaman
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export default function App() {
   // Session User State
@@ -288,169 +321,171 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#030306] text-zinc-100 font-sans antialiased selection:bg-orange-500/30 selection:text-white relative">
-      {/* Zero-Lag Lightweight Background */}
-      <LightBackground />
+    <ErrorBoundary>
+      <div className="min-h-screen bg-[#030306] text-zinc-100 font-sans antialiased selection:bg-orange-500/30 selection:text-white relative">
+        {/* Zero-Lag Lightweight Background */}
+        <LightBackground />
 
-      {/* Floating Toast Notification */}
-      <Toast toast={toast} onClose={() => setToast(null)} />
+        {/* Floating Toast Notification */}
+        <Toast toast={toast} onClose={() => setToast(null)} />
 
-      {/* ⬇️⬇️ CHATBOT WIDGET (Fixed: Menambahkan props fungsi) ⬇️⬇️ */}
-      {user && (
-        <ChatBot 
-          user={user} 
-          kas={kas} 
-          onRegisterMember={handleTambahAnggota} 
-          onChangePassword={handleUpdateProfile} 
-        />
-      )}
-
-      {/* Proof Preview Modal */}
-      <ProofModal
-        proof={selectedProof}
-        onClose={() => setSelectedProof(null)}
-      />
-
-      {/* Universal Confirm/Prompt Dialog */}
-      <ConfirmModal
-        isOpen={modalConfig.isOpen}
-        title={modalConfig.title}
-        message={modalConfig.message}
-        type={modalConfig.type}
-        inputPlaceholder={modalConfig.inputPlaceholder}
-        confirmLabel={modalConfig.confirmLabel}
-        onConfirm={modalConfig.onConfirm}
-        onCancel={closeModal}
-      />
-
-      {/* VIEW: LOGIN PORTAL */}
-      {!user ? (
-        <LoginPage
-          onLogin={handleLogin}
-          loading={loadingLogin}
-          error={loginError}
-        />
-      ) : (
-        /* VIEW: AUTHENTICATED DASHBOARD */
-        <div className="relative z-10 pb-16">
-          {/* Top Sticky Navbar */}
-          <Navbar
-            user={user}
-            isAdmin={kas.isAdmin}
-            refreshing={kas.refreshing}
-            onRefresh={kas.refreshAllData}
-            onLogout={handleLogout}
+        {/* CHATBOT WIDGET */}
+        {user && (
+          <ChatBot 
+            user={user} 
+            kas={kas} 
+            onRegisterMember={handleTambahAnggota} 
+            onChangePassword={handleUpdateProfile} 
           />
+        )}
 
-          {/* Main Content Area */}
-          <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 mt-5 sm:mt-6 space-y-5">
-            {/* Quick Greeting & Header */}
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-              <div>
-                <span className="text-[10px] font-mono text-orange-400 uppercase tracking-widest block mb-0.5">
-                  SOUTHERN BASE // MANAJEMEN KAS ORGANISASI
-                </span>
-                <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                  {kas.isAdmin
-                    ? "Status Perbendaharaan Utama"
-                    : `Dashboard Kas • ${user.name}`}
-                </h2>
-              </div>
-            </div>
+        {/* Proof Preview Modal */}
+        <ProofModal
+          proof={selectedProof}
+          onClose={() => setSelectedProof(null)}
+        />
 
-            {/* THREE STATS CARDS */}
-            <StatsCards
-              isAdmin={kas.isAdmin}
-              userName={user.name}
-              saldoBersih={kas.saldoBersih}
-              totalIn={kas.totalIn}
-              totalOut={kas.totalOut}
-              totalVerifiedUser={kas.totalVerifiedUser}
-              transaksiCount={kas.transaksi.length}
-              pengeluaranCount={kas.kasKeluar.length}
-              pendingCount={kas.pendingCount}
-            />
+        {/* Universal Confirm/Prompt Dialog */}
+        <ConfirmModal
+          isOpen={modalConfig.isOpen}
+          title={modalConfig.title}
+          message={modalConfig.message}
+          type={modalConfig.type}
+          inputPlaceholder={modalConfig.inputPlaceholder}
+          confirmLabel={modalConfig.confirmLabel}
+          onConfirm={modalConfig.onConfirm}
+          onCancel={closeModal}
+        />
 
-            {/* Financial Health Ratio (Admin Only) */}
-            {kas.isAdmin && (
-              <HealthMeter
-                kasHealthRatio={kas.kasHealthRatio}
-                totalIn={kas.totalIn}
-                totalOut={kas.totalOut}
-                saldoBersih={kas.saldoBersih}
-              />
-            )}
-
-            {/* Profile Credentials Manager */}
-            <ProfileSettings
+        {/* VIEW: LOGIN PORTAL */}
+        {!user ? (
+          <LoginPage
+            onLogin={handleLogin}
+            loading={loadingLogin}
+            error={loginError}
+          />
+        ) : (
+          /* VIEW: AUTHENTICATED DASHBOARD */
+          <div className="relative z-10 pb-16">
+            {/* Top Sticky Navbar */}
+            <Navbar
               user={user}
-              onUpdateProfile={handleUpdateProfile}
+              isAdmin={kas.isAdmin}
+              refreshing={kas.refreshing}
+              onRefresh={kas.refreshAllData}
+              onLogout={handleLogout}
             />
 
-            {/* Role-Specific Dashboard */}
-            {kas.isAdmin ? (
-              <Suspense
-                fallback={
-                  <div className="p-8 text-center text-zinc-400 text-xs font-mono">
-                    Memuat panel admin...
-                  </div>
-                }
-              >
-                <AdminDashboard
+            {/* Main Content Area */}
+            <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 mt-5 sm:mt-6 space-y-5">
+              {/* Quick Greeting & Header */}
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-mono text-orange-400 uppercase tracking-widest block mb-0.5">
+                    SOUTHERN BASE // MANAJEMEN KAS ORGANISASI
+                  </span>
+                  <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                    {kas.isAdmin
+                      ? "Status Perbendaharaan Utama"
+                      : `Dashboard Kas • ${user.name}`}
+                  </h2>
+                </div>
+              </div>
+
+              {/* THREE STATS CARDS (FIXED: Optional Chaining & Fallback) */}
+              <StatsCards
+                isAdmin={kas.isAdmin}
+                userName={user.name}
+                saldoBersih={kas.saldoBersih || 0}
+                totalIn={kas.totalIn || 0}
+                totalOut={kas.totalOut || 0}
+                totalVerifiedUser={kas.totalVerifiedUser || 0}
+                transaksiCount={kas.transaksi?.length || 0}
+                pengeluaranCount={kas.kasKeluar?.length || 0}
+                pendingCount={kas.pendingCount || 0}
+              />
+
+              {/* Financial Health Ratio (Admin Only) */}
+              {kas.isAdmin && (
+                <HealthMeter
+                  kasHealthRatio={kas.kasHealthRatio || 0}
+                  totalIn={kas.totalIn || 0}
+                  totalOut={kas.totalOut || 0}
+                  saldoBersih={kas.saldoBersih || 0}
+                />
+              )}
+
+              {/* Profile Credentials Manager */}
+              <ProfileSettings
+                user={user}
+                onUpdateProfile={handleUpdateProfile}
+              />
+
+              {/* Role-Specific Dashboard */}
+              {kas.isAdmin ? (
+                <Suspense
+                  fallback={
+                    <div className="p-8 text-center text-zinc-400 text-xs font-mono animate-pulse">
+                      Memuat panel admin...
+                    </div>
+                  }
+                >
+                  <AdminDashboard
+                    filterStartDate={kas.filterStartDate}
+                    setFilterStartDate={kas.setFilterStartDate}
+                    filterEndDate={kas.filterEndDate}
+                    setFilterEndDate={kas.setFilterEndDate}
+                    filterMemberName={kas.filterMemberName}
+                    setFilterMemberName={kas.setFilterMemberName}
+                    searchQuery={kas.searchQuery}
+                    setSearchQuery={kas.setSearchQuery}
+                    statusFilter={kas.statusFilter}
+                    setStatusFilter={kas.setStatusFilter}
+                    onResetFilters={kas.resetFilters}
+                    onSetBulanIni={handleSetBulanIni}
+                    onExportCSV={handleExportCSV}
+                    onPrintPDF={handlePrintPDF}
+                    hasActiveFilter={kas.hasActiveFilter}
+                    filteredTransaksi={kas.filteredTransaksiAdmin || []}
+                    filteredKasKeluar={kas.filteredKasKeluarAdmin || []}
+                    members={kas.anggotaList || []}
+                    filteredTotalIn={kas.filteredTotalIn || 0}
+                    filteredTotalOut={kas.filteredTotalOut || 0}
+                    filteredSaldoBersih={kas.filteredSaldoBersih || 0}
+                    onApprove={handleVerifikasi}
+                    onReject={handleTolak}
+                    onViewProof={setSelectedProof}
+                    onAddExpense={handleTambahKasKeluar}
+                    onAddMember={handleTambahAnggota}
+                    onEditMember={handleSaveEditAnggota}
+                    onDeleteMember={handleHapusAnggota}
+                  />
+                </Suspense>
+              ) : (
+                <MemberDashboard
+                  user={user}
+                  transaksi={kas.myTransaksiFiltered || []}
                   filterStartDate={kas.filterStartDate}
                   setFilterStartDate={kas.setFilterStartDate}
                   filterEndDate={kas.filterEndDate}
                   setFilterEndDate={kas.setFilterEndDate}
-                  filterMemberName={kas.filterMemberName}
-                  setFilterMemberName={kas.setFilterMemberName}
                   searchQuery={kas.searchQuery}
                   setSearchQuery={kas.setSearchQuery}
                   statusFilter={kas.statusFilter}
                   setStatusFilter={kas.setStatusFilter}
                   onResetFilters={kas.resetFilters}
-                  onSetBulanIni={handleSetBulanIni}
+                  onRefresh={kas.refreshAllData}
+                  onViewProof={setSelectedProof}
                   onExportCSV={handleExportCSV}
                   onPrintPDF={handlePrintPDF}
+                  onShowToast={showToast}
                   hasActiveFilter={kas.hasActiveFilter}
-                  filteredTransaksi={kas.filteredTransaksiAdmin}
-                  filteredKasKeluar={kas.filteredKasKeluarAdmin}
-                  members={kas.anggotaList}
-                  filteredTotalIn={kas.filteredTotalIn}
-                  filteredTotalOut={kas.filteredTotalOut}
-                  filteredSaldoBersih={kas.filteredSaldoBersih}
-                  onApprove={handleVerifikasi}
-                  onReject={handleTolak}
-                  onViewProof={setSelectedProof}
-                  onAddExpense={handleTambahKasKeluar}
-                  onAddMember={handleTambahAnggota}
-                  onEditMember={handleSaveEditAnggota}
-                  onDeleteMember={handleHapusAnggota}
                 />
-              </Suspense>
-            ) : (
-              <MemberDashboard
-                user={user}
-                transaksi={kas.myTransaksiFiltered}
-                filterStartDate={kas.filterStartDate}
-                setFilterStartDate={kas.setFilterStartDate}
-                filterEndDate={kas.filterEndDate}
-                setFilterEndDate={kas.setFilterEndDate}
-                searchQuery={kas.searchQuery}
-                setSearchQuery={kas.setSearchQuery}
-                statusFilter={kas.statusFilter}
-                setStatusFilter={kas.setStatusFilter}
-                onResetFilters={kas.resetFilters}
-                onRefresh={kas.refreshAllData}
-                onViewProof={setSelectedProof}
-                onExportCSV={handleExportCSV}
-                onPrintPDF={handlePrintPDF}
-                onShowToast={showToast}
-                hasActiveFilter={kas.hasActiveFilter}
-              />
-            )}
-          </main>
-        </div>
-      )}
-    </div>
+              )}
+            </main>
+          </div>
+        )}
+      </div>
+    </ErrorBoundary>
   );
 }
