@@ -1,5 +1,51 @@
-// === CSV Export & PDF Print utilities ===
+// === CSV Export, WhatsApp Summary & PDF Print utilities ===
 import { formatStatusLabel, formatRupiah, escapeHtml, escapeCsv } from "./formatters";
+
+/**
+ * Build WhatsApp-ready formatted summary text
+ */
+export const buildWhatsAppSummary = ({
+  isAdmin,
+  user,
+  filteredTotalIn,
+  filteredTotalOut,
+  filteredSaldoBersih,
+  pendingCount = 0,
+  myFilteredVerified = 0,
+  myTransaksiFiltered = [],
+  unpaidMembers = [],
+  labelPeriode,
+  tanggalCetak,
+}) => {
+  if (isAdmin) {
+    const lines = [
+      `*LAPORAN KAS SOUTHERN BASE*`,
+      `Periode: ${labelPeriode}`,
+      `Tanggal Update: ${tanggalCetak}`,
+      ``,
+      `• Pemasukan Disetujui: +Rp ${formatRupiah(filteredTotalIn)}`,
+      `• Total Pengeluaran: -Rp ${formatRupiah(filteredTotalOut)}`,
+      `• *Saldo Bersih: Rp ${formatRupiah(filteredSaldoBersih)}*`,
+      `• Menunggu Verifikasi: ${pendingCount} transaksi`,
+    ];
+    if (unpaidMembers.length > 0) {
+      lines.push(
+        ``,
+        `*Belum Setor Bulan Ini (${unpaidMembers.length} orang):*`,
+        unpaidMembers.map((m) => `- ${m.name}`).join("\n")
+      );
+    }
+    return lines.join("\n");
+  }
+
+  return [
+    `*RINGKASAN KAS SAYA — SOUTHERN BASE*`,
+    `Nama: ${user?.name || "Anggota"}`,
+    `Periode: ${labelPeriode}`,
+    `Total Kas Disetujui: *Rp ${formatRupiah(myFilteredVerified)}*`,
+    `Jumlah Catatan: ${myTransaksiFiltered.length} transaksi`,
+  ].join("\n");
+};
 
 /**
  * Export transaction data to CSV file
@@ -31,7 +77,7 @@ export const exportToCSV = ({
         i + 1,
         t.transaction_date || "-",
         t.payer_name || t.keterangan || "-",
-        parseInt(t.amount || t.jumlah || 0),
+        parseInt(t.amount || t.jumlah || 0, 10),
         formatStatusLabel(t.status),
         t.payment_method || "DANA",
       ]);
@@ -42,7 +88,7 @@ export const exportToCSV = ({
     rows.push(["No", "Tanggal", "Keterangan Pengeluaran", "Nominal (Rp)"]);
 
     filteredKasKeluar.forEach((k, i) => {
-      rows.push([i + 1, k.expense_date || "-", k.title || "-", parseInt(k.amount || 0)]);
+      rows.push([i + 1, k.expense_date || "-", k.title || "-", parseInt(k.amount || 0, 10)]);
     });
 
     rows.push([]);
@@ -61,7 +107,7 @@ export const exportToCSV = ({
         i + 1,
         t.transaction_date || "-",
         t.payer_name || t.keterangan || "-",
-        parseInt(t.amount || t.jumlah || 0),
+        parseInt(t.amount || t.jumlah || 0, 10),
         formatStatusLabel(t.status),
       ]);
     });

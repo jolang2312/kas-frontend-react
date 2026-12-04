@@ -1,15 +1,17 @@
-import React, { useState } from "react";
+import React, { useState, memo } from "react";
 import {
   ArrowDownRight,
   Plus,
   ChevronLeft,
   ChevronRight,
+  Trash2,
 } from "lucide-react";
 import { formatRupiah } from "../utils/formatters";
 
-export default function ExpenseSection({
+function ExpenseSection({
   expenses = [],
   onAddExpense,
+  onDeleteExpense,
   loading = false,
   itemsPerPage = 10,
 }) {
@@ -19,12 +21,15 @@ export default function ExpenseSection({
   const [currentPage, setCurrentPage] = useState(1);
   const [showAddForm, setShowAddForm] = useState(false);
 
+  const totalPages = Math.ceil(expenses.length / itemsPerPage) || 1;
+  const safePage = Math.min(currentPage, totalPages);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!title.trim() || !amount) return;
     const ok = await onAddExpense({
       title: title.trim(),
-      amount: parseInt(amount) || 0,
+      amount: parseInt(amount, 10) || 0,
       expense_date: date || new Date().toISOString().split("T")[0],
     });
     if (ok) {
@@ -35,14 +40,13 @@ export default function ExpenseSection({
     }
   };
 
-  const totalPages = Math.ceil(expenses.length / itemsPerPage) || 1;
   const currentExpenses = expenses.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
+    (safePage - 1) * itemsPerPage,
+    safePage * itemsPerPage
   );
 
   return (
-    <div className="p-4 sm:p-5 rounded-2xl bg-zinc-900/80 border border-zinc-800 shadow-sm space-y-4">
+    <div className="p-4 sm:p-5 rounded-2xl bg-zinc-900/90 border border-zinc-800 shadow-sm space-y-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-800">
         <div className="flex items-center gap-2">
@@ -86,7 +90,7 @@ export default function ExpenseSection({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
-                className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-750 focus:border-rose-500 text-xs text-white placeholder-zinc-500 outline-none transition"
+                className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-rose-500 text-xs text-white placeholder-zinc-500 outline-none transition"
               />
             </div>
             <div>
@@ -95,11 +99,13 @@ export default function ExpenseSection({
               </label>
               <input
                 type="number"
+                inputMode="numeric"
+                min="1000"
                 placeholder="Contoh: 50000"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 required
-                className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-750 focus:border-rose-500 text-xs text-white placeholder-zinc-500 outline-none transition"
+                className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-rose-500 text-xs text-white placeholder-zinc-500 outline-none transition"
               />
             </div>
             <div>
@@ -110,7 +116,7 @@ export default function ExpenseSection({
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-750 focus:border-rose-500 text-xs text-white outline-none transition"
+                className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-rose-500 text-xs text-white outline-none transition"
               />
             </div>
           </div>
@@ -118,14 +124,14 @@ export default function ExpenseSection({
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
-              className="px-3 py-1.5 rounded-xl bg-zinc-850 text-zinc-400 hover:text-white text-xs font-medium"
+              className="px-3 py-1.5 rounded-xl bg-zinc-800 text-zinc-400 hover:text-white text-xs font-medium cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition shadow-sm disabled:opacity-50"
+              className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition shadow-sm disabled:opacity-50 cursor-pointer"
             >
               Simpan Pengeluaran
             </button>
@@ -148,13 +154,14 @@ export default function ExpenseSection({
                   <th className="py-2.5 px-3">Tanggal</th>
                   <th className="py-2.5 px-3">Keterangan Pengeluaran</th>
                   <th className="py-2.5 px-3 text-right">Nominal Keluar</th>
+                  {onDeleteExpense && <th className="py-2.5 px-3 text-right">Aksi</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-850/60 text-xs">
+              <tbody className="divide-y divide-zinc-800/60 text-xs">
                 {currentExpenses.map((k) => (
                   <tr
                     key={k.id}
-                    className="hover:bg-zinc-850/40 transition-colors"
+                    className="hover:bg-zinc-800/30 transition-colors"
                   >
                     <td className="py-2.5 px-3 font-mono text-zinc-400 whitespace-nowrap">
                       {k.expense_date || "-"}
@@ -165,6 +172,18 @@ export default function ExpenseSection({
                     <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-400 whitespace-nowrap">
                       -Rp {formatRupiah(k.amount)}
                     </td>
+                    {onDeleteExpense && (
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => onDeleteExpense(k.id, k.title)}
+                          className="p-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600 text-rose-300 hover:text-white transition cursor-pointer"
+                          title="Hapus Pengeluaran"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -172,9 +191,9 @@ export default function ExpenseSection({
           </div>
 
           {/* Mobile Card View */}
-          <div className="md:hidden divide-y divide-zinc-850">
+          <div className="md:hidden divide-y divide-zinc-800/80">
             {currentExpenses.map((k) => (
-              <div key={k.id} className="py-3 flex justify-between items-center gap-2">
+              <div key={k.id} className="py-3 flex justify-between items-center gap-2 cv-auto">
                 <div className="min-w-0">
                   <div className="font-semibold text-white text-xs truncate">
                     {k.title}
@@ -183,8 +202,20 @@ export default function ExpenseSection({
                     {k.expense_date || "-"}
                   </div>
                 </div>
-                <div className="font-mono font-bold text-rose-400 text-xs shrink-0">
-                  -Rp {formatRupiah(k.amount)}
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="font-mono font-bold text-rose-400 text-xs">
+                    -Rp {formatRupiah(k.amount)}
+                  </div>
+                  {onDeleteExpense && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteExpense(k.id, k.title)}
+                      className="p-1.5 rounded-lg bg-rose-600/15 text-rose-300"
+                      aria-label="Hapus Pengeluaran"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -194,22 +225,22 @@ export default function ExpenseSection({
           {totalPages > 1 && (
             <div className="flex items-center justify-between pt-3 border-t border-zinc-800 text-xs text-zinc-400">
               <span>
-                Halaman {currentPage} dari {totalPages}
+                Halaman {safePage} dari {totalPages}
               </span>
-              <div className="flex gap-1">
+              <div className="flex gap-1.5">
                 <button
                   type="button"
-                  disabled={currentPage === 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className="p-1.5 rounded-lg bg-zinc-950 border border-zinc-800 disabled:opacity-40"
+                  disabled={safePage === 1}
+                  onClick={() => setCurrentPage(Math.max(1, safePage - 1))}
+                  className="p-2 rounded-lg bg-zinc-950 border border-zinc-800 disabled:opacity-40 cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
-                  disabled={currentPage === totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  className="p-1.5 rounded-lg bg-zinc-950 border border-zinc-800 disabled:opacity-40"
+                  disabled={safePage === totalPages}
+                  onClick={() => setCurrentPage(Math.min(totalPages, safePage + 1))}
+                  className="p-2 rounded-lg bg-zinc-950 border border-zinc-800 disabled:opacity-40 cursor-pointer"
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
@@ -221,3 +252,5 @@ export default function ExpenseSection({
     </div>
   );
 }
+
+export default memo(ExpenseSection);

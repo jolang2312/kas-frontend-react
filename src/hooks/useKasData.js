@@ -1,16 +1,34 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useDeferredValue } from "react";
 import { supabase } from "../supabaseClient";
-import { isWithinDateRange, isStatusApproved } from "../utils/formatters";
+import {
+  isWithinDateRange,
+  isStatusApproved,
+  isStatusRejected,
+  MONTHLY_KAS_TARGET,
+} from "../utils/formatters";
+
+const MONTH_SHORT_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const MONTH_FULL_ID = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
 
 /**
- * Custom hook for all kas data fetching, filtering, and computations
- * Centralizes state that was previously scattered across App.jsx
+ * Custom hook for all kas data fetching, Supabase Realtime sync,
+ * filtering, analytics, and 12-month member arrears matrix.
  */
 export function useKasData(user) {
   const [transaksi, setTransaksi] = useState([]);
   const [kasKeluar, setKasKeluar] = useState([]);
   const [anggotaList, setAnggotaList] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
+
+  const [anchorDate] = useState(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
+  });
+
+  const [matrixYear, setMatrixYear] = useState(() => new Date().getFullYear());
 
   // Filter state
   const [filterStartDate, setFilterStartDate] = useState("");
@@ -19,14 +37,19 @@ export function useKasData(user) {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  const isAdmin = user?.role === "admin";
+  const deferredSearch = useDeferredValue(searchQuery);
+  const deferredMemberName = useDeferredValue(filterMemberName);
 
-  // --- Data Fetching ---
+  const isAdmin = (user?.role || "").toLowerCase() === "admin";
+
+  // --- Lightweight Data Fetching (NO heavy Base64 description column on list fetch!) ---
   const fetchTransaksi = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from("transactions")
-        .select("*")
+        .select(
+          "id, payer_name, amount, payment_method, transaction_type, transaction_date, officer_name, status, rejection_reason"
+        )
         .order("id", { ascending: false });
       if (error) throw error;
       setTransaksi(data || []);
@@ -39,7 +62,7 @@ export function useKasData(user) {
     try {
       const { data, error } = await supabase
         .from("expenses")
-        .select("*")
+        .select("id, title, amount, expense_date")
         .order("id", { ascending: false });
       if (!error && data) setKasKeluar(data);
     } catch (err) {
@@ -49,10 +72,21 @@ export function useKasData(user) {
 
   const fetchAnggota = useCallback(async () => {
     try {
-      const { data, error } = await supabase
+      // Never select `password` column; gracefully fallback if `phone` column isn't migrated yet
+      let { data, error } = await supabase
         .from("users")
-        .select("*")
+        .select("id, name, email, role, phone")
         .order("id", { ascending: true });
+
+      if (error && String(error.message || "").toLowerCase().includes("phone")) {
+        const fallback = await supabase
+          .from("users")
+          .select("id, name, email, role")
+          .order("id", { ascending: true });
+        data = fallback.data;
+        error = fallback.error;
+      }
+
       if (error) throw error;
       setAnggotaList(data || []);
     } catch (err) {
@@ -62,22 +96,61 @@ export function useKasData(user) {
 
   const refreshAllData = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([
-      fetchTransaksi(),
-      fetchKasKeluar(),
-      isAdmin ? fetchAnggota() : Promise.resolve(),
-    ]);
-    setTimeout(() => setRefreshing(false), 400);
+    try {
+      await Promise.all([
+        fetchTransaksi(),
+        fetchKasKeluar(),
+        isAdmin ? fetchAnggota() : Promise.resolve(),
+      ]);
+    } finally {
+      setTimeout(() => setRefreshing(false), 300);
+    }
   }, [fetchTransaksi, fetchKasKeluar, fetchAnggota, isAdmin]);
 
-  // Load data when user changes
+  // Initial load when user changes
   useEffect(() => {
     if (user) {
       fetchTransaksi();
       fetchKasKeluar();
       if (isAdmin) fetchAnggota();
+    } else {
+      setTransaksi([]);
+      setKasKeluar([]);
+      setAnggotaList([]);
     }
   }, [user, isAdmin, fetchTransaksi, fetchKasKeluar, fetchAnggota]);
+
+  // --- Supabase Realtime Subscriptions (Auto-sync without manual refresh) ---
+  useEffect(() => {
+    if (!user?.id) return;
+
+    let debounceTimer = null;
+    const triggerDebounced = (fn) => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        fn();
+      }, 250);
+    };
+
+    const channel = supabase
+      .channel(`sb-kas-realtime-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "transactions" },
+        () => triggerDebounced(fetchTransaksi)
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "expenses" },
+        () => triggerDebounced(fetchKasKeluar)
+      )
+      .subscribe();
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id, fetchTransaksi, fetchKasKeluar]);
 
   // --- Filter Helpers ---
   const matchesStatus = useCallback(
@@ -85,6 +158,7 @@ export function useKasData(user) {
       if (statusFilter === "all") return true;
       const st = (itemStatus || "").toLowerCase();
       if (statusFilter === "settlement") return st === "settlement" || st === "lunas";
+      if (statusFilter === "pending") return !st || st === "pending";
       return st === statusFilter;
     },
     [statusFilter]
@@ -92,14 +166,14 @@ export function useKasData(user) {
 
   const matchesSearch = useCallback(
     (item) => {
-      if (!searchQuery) return true;
-      const q = searchQuery.toLowerCase().trim();
+      if (!deferredSearch) return true;
+      const q = deferredSearch.toLowerCase().trim();
       return (
         (item.payer_name || item.keterangan || item.title || "").toLowerCase().includes(q) ||
-        String(item.amount || item.jumlah || "").includes(searchQuery.trim())
+        String(item.amount || item.jumlah || "").includes(deferredSearch.trim())
       );
     },
-    [searchQuery]
+    [deferredSearch]
   );
 
   const resetFilters = useCallback(() => {
@@ -112,9 +186,9 @@ export function useKasData(user) {
 
   // --- Member-specific filtered data ---
   const myTransaksiAll = useMemo(() => {
+    if (!user?.name) return [];
+    const currentUserName = user.name.toLowerCase().trim();
     return transaksi.filter((item) => {
-      if (!user?.name) return false;
-      const currentUserName = user.name.toLowerCase().trim();
       const rawPayer = (item.payer_name || item.keterangan || "").toLowerCase();
       const cleanPayer = rawPayer.split("-")[0].trim();
       if (!cleanPayer) return false;
@@ -135,40 +209,49 @@ export function useKasData(user) {
   const totalIn = useMemo(() => {
     return transaksi
       .filter((t) => isStatusApproved(t.status))
-      .reduce((acc, c) => acc + (parseInt(c.amount || c.jumlah || 0) || 0), 0);
+      .reduce((acc, c) => acc + (parseInt(c.amount || c.jumlah || 0, 10) || 0), 0);
   }, [transaksi]);
 
   const totalOut = useMemo(() => {
-    return kasKeluar.reduce((acc, c) => acc + (parseInt(c.amount || 0) || 0), 0);
+    return kasKeluar.reduce((acc, c) => acc + (parseInt(c.amount || 0, 10) || 0), 0);
   }, [kasKeluar]);
 
   const saldoBersih = totalIn - totalOut;
 
-  // --- User totals ---
+  // --- User totals & personal statuses ---
   const totalVerifiedUser = useMemo(() => {
     return myTransaksiAll
       .filter((t) => isStatusApproved(t.status))
-      .reduce((acc, c) => acc + (parseInt(c.amount || c.jumlah || 0) || 0), 0);
+      .reduce((acc, c) => acc + (parseInt(c.amount || c.jumlah || 0, 10) || 0), 0);
   }, [myTransaksiAll]);
 
   const myFilteredVerifiedUser = useMemo(() => {
     return myTransaksiFiltered
       .filter((t) => isStatusApproved(t.status))
-      .reduce((acc, c) => acc + (parseInt(c.amount || c.jumlah || 0) || 0), 0);
+      .reduce((acc, c) => acc + (parseInt(c.amount || c.jumlah || 0, 10) || 0), 0);
   }, [myTransaksiFiltered]);
+
+  const myPendingCount = useMemo(() => {
+    return myTransaksiAll.filter((t) => !t.status || t.status.toLowerCase() === "pending").length;
+  }, [myTransaksiAll]);
+
+  const myRejectedList = useMemo(() => {
+    return myTransaksiAll.filter((t) => isStatusRejected(t.status));
+  }, [myTransaksiAll]);
 
   // --- Admin filtered data ---
   const filteredTransaksiAdmin = useMemo(() => {
+    const memberQ = deferredMemberName.toLowerCase().trim();
     return transaksi.filter(
       (item) =>
         isWithinDateRange(item.transaction_date, filterStartDate, filterEndDate) &&
-        (filterMemberName
-          ? (item.payer_name || item.keterangan || "").toLowerCase().includes(filterMemberName.toLowerCase().trim())
+        (memberQ
+          ? (item.payer_name || item.keterangan || "").toLowerCase().includes(memberQ)
           : true) &&
         matchesSearch(item) &&
         matchesStatus(item.status)
     );
-  }, [transaksi, filterStartDate, filterEndDate, filterMemberName, matchesSearch, matchesStatus]);
+  }, [transaksi, filterStartDate, filterEndDate, deferredMemberName, matchesSearch, matchesStatus]);
 
   const filteredKasKeluarAdmin = useMemo(() => {
     return kasKeluar.filter(
@@ -181,11 +264,11 @@ export function useKasData(user) {
   const filteredTotalIn = useMemo(() => {
     return filteredTransaksiAdmin
       .filter((t) => isStatusApproved(t.status))
-      .reduce((acc, c) => acc + (parseInt(c.amount || c.jumlah || 0) || 0), 0);
+      .reduce((acc, c) => acc + (parseInt(c.amount || c.jumlah || 0, 10) || 0), 0);
   }, [filteredTransaksiAdmin]);
 
   const filteredTotalOut = useMemo(() => {
-    return filteredKasKeluarAdmin.reduce((acc, c) => acc + (parseInt(c.amount || 0) || 0), 0);
+    return filteredKasKeluarAdmin.reduce((acc, c) => acc + (parseInt(c.amount || 0, 10) || 0), 0);
   }, [filteredKasKeluarAdmin]);
 
   const filteredSaldoBersih = filteredTotalIn - filteredTotalOut;
@@ -194,34 +277,211 @@ export function useKasData(user) {
     filterStartDate || filterEndDate || filterMemberName || searchQuery || statusFilter !== "all"
   );
 
-  const pendingCount = useMemo(() => {
-    return transaksi.filter((t) => !t.status || t.status.toLowerCase() === "pending").length;
+  const pendingTransactions = useMemo(() => {
+    return transaksi.filter((t) => !t.status || t.status.toLowerCase() === "pending");
   }, [transaksi]);
 
+  const pendingCount = pendingTransactions.length;
+
   const kasHealthRatio = useMemo(() => {
-    if (totalIn <= 0) return 100;
+    if (totalIn <= 0) return totalOut > 0 ? 0 : 100;
     return Math.max(0, Math.min(100, Math.round(((totalIn - totalOut) / totalIn) * 100)));
   }, [totalIn, totalOut]);
 
+  // --- Monthly Cashflow Analytics (Last 6 Months) ---
+  const monthlyStats = useMemo(() => {
+    const buckets = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(anchorDate.year, anchorDate.month - i, 1);
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      buckets.push({
+        ym,
+        label: MONTH_SHORT_ID[d.getMonth()],
+        year: d.getFullYear(),
+        income: 0,
+        expense: 0,
+      });
+    }
+
+    const map = new Map(buckets.map((b) => [b.ym, b]));
+
+    transaksi.forEach((t) => {
+      if (!isStatusApproved(t.status)) return;
+      const ym = String(t.transaction_date || "").slice(0, 7);
+      const b = map.get(ym);
+      if (b) b.income += parseInt(t.amount || t.jumlah || 0, 10) || 0;
+    });
+
+    kasKeluar.forEach((k) => {
+      const ym = String(k.expense_date || "").slice(0, 7);
+      const b = map.get(ym);
+      if (b) b.expense += parseInt(k.amount || 0, 10) || 0;
+    });
+
+    return buckets;
+  }, [transaksi, kasKeluar, anchorDate]);
+
+  // --- Member Payment Status (Current Month & Lifetime Total) ---
+  const memberStats = useMemo(() => {
+    const currentYm = `${anchorDate.year}-${String(anchorDate.month + 1).padStart(2, "0")}`;
+
+    return anggotaList.map((member) => {
+      const mName = (member.name || "").toLowerCase().trim();
+      let totalPaid = 0;
+      let paidThisMonth = 0;
+      let pendingThisMonth = false;
+
+      if (mName) {
+        transaksi.forEach((t) => {
+          const rawPayer = (t.payer_name || t.keterangan || "").toLowerCase();
+          const cleanPayer = rawPayer.split("-")[0].trim();
+          if (!cleanPayer) return;
+          if (cleanPayer.includes(mName) || mName.includes(cleanPayer)) {
+            const amt = parseInt(t.amount || t.jumlah || 0, 10) || 0;
+            const tYm = String(t.transaction_date || "").slice(0, 7);
+            if (isStatusApproved(t.status)) {
+              totalPaid += amt;
+              if (tYm === currentYm) paidThisMonth += amt;
+            } else if ((!t.status || t.status.toLowerCase() === "pending") && tYm === currentYm) {
+              pendingThisMonth = true;
+            }
+          }
+        });
+      }
+
+      return {
+        ...member,
+        totalPaid,
+        paidThisMonth,
+        hasPaidThisMonth: paidThisMonth >= MONTHLY_KAS_TARGET,
+        isPartialThisMonth: paidThisMonth > 0 && paidThisMonth < MONTHLY_KAS_TARGET,
+        pendingThisMonth,
+      };
+    });
+  }, [anggotaList, transaksi, anchorDate]);
+
+  const unpaidMembersThisMonth = useMemo(() => {
+    return memberStats.filter(
+      (m) => !m.hasPaidThisMonth && !m.pendingThisMonth
+    );
+  }, [memberStats]);
+
+  // --- 12-Month Matrix (Jan–Des) for Selected Year ---
+  const monthlyMatrix = useMemo(() => {
+    const targetYear = matrixYear;
+    const maxElapsedMonth =
+      targetYear < anchorDate.year
+        ? 11
+        : targetYear > anchorDate.year
+        ? -1
+        : anchorDate.month;
+
+    return anggotaList.map((member) => {
+      const mName = (member.name || "").toLowerCase().trim();
+      const months = MONTH_SHORT_ID.map((shortLabel, idx) => ({
+        index: idx,
+        shortLabel,
+        fullLabel: MONTH_FULL_ID[idx],
+        ym: `${targetYear}-${String(idx + 1).padStart(2, "0")}`,
+        paid: 0,
+        pending: 0,
+        status: idx <= maxElapsedMonth ? "belum" : "upcoming",
+      }));
+
+      if (mName) {
+        transaksi.forEach((t) => {
+          const tDate = String(t.transaction_date || "");
+          if (!tDate.startsWith(`${targetYear}-`)) return;
+          const rawPayer = (t.payer_name || t.keterangan || "").toLowerCase();
+          const cleanPayer = rawPayer.split("-")[0].trim();
+          if (!cleanPayer) return;
+          if (!cleanPayer.includes(mName) && !mName.includes(cleanPayer)) return;
+
+          const monthIdx = parseInt(tDate.slice(5, 7), 10) - 1;
+          if (monthIdx < 0 || monthIdx > 11) return;
+
+          const amt = parseInt(t.amount || t.jumlah || 0, 10) || 0;
+          if (isStatusApproved(t.status)) {
+            months[monthIdx].paid += amt;
+          } else if (!t.status || t.status.toLowerCase() === "pending") {
+            months[monthIdx].pending += amt;
+          }
+        });
+      }
+
+      const overdueMonths = [];
+      let totalArrears = 0;
+
+      months.forEach((cell) => {
+        if (cell.paid >= MONTHLY_KAS_TARGET) {
+          cell.status = "lunas";
+        } else if (cell.paid > 0) {
+          cell.status = "kurang";
+        } else if (cell.pending > 0) {
+          cell.status = "pending";
+        } else {
+          cell.status = cell.index <= maxElapsedMonth ? "belum" : "upcoming";
+        }
+
+        if (cell.index <= maxElapsedMonth && cell.paid < MONTHLY_KAS_TARGET) {
+          overdueMonths.push(cell.fullLabel);
+          totalArrears += MONTHLY_KAS_TARGET - cell.paid;
+        }
+      });
+
+      return {
+        member,
+        months,
+        overdueMonths,
+        totalArrears,
+      };
+    });
+  }, [anggotaList, transaksi, matrixYear, anchorDate]);
+
   return {
-    // Data
-    transaksi, kasKeluar, anggotaList,
-    // Fetchers
-    fetchTransaksi, fetchKasKeluar, fetchAnggota, refreshAllData,
+    transaksi,
+    kasKeluar,
+    anggotaList,
+    fetchTransaksi,
+    fetchKasKeluar,
+    fetchAnggota,
+    refreshAllData,
     refreshing,
-    // Filter state & setters
-    filterStartDate, setFilterStartDate,
-    filterEndDate, setFilterEndDate,
-    filterMemberName, setFilterMemberName,
-    searchQuery, setSearchQuery,
-    statusFilter, setStatusFilter,
+    filterStartDate,
+    setFilterStartDate,
+    filterEndDate,
+    setFilterEndDate,
+    filterMemberName,
+    setFilterMemberName,
+    searchQuery,
+    setSearchQuery,
+    statusFilter,
+    setStatusFilter,
     resetFilters,
-    // Computed
-    isAdmin, myTransaksiAll, myTransaksiFiltered,
-    totalIn, totalOut, saldoBersih,
-    totalVerifiedUser, myFilteredVerifiedUser,
-    filteredTransaksiAdmin, filteredKasKeluarAdmin,
-    filteredTotalIn, filteredTotalOut, filteredSaldoBersih,
-    hasActiveFilter, pendingCount, kasHealthRatio,
+    isAdmin,
+    myTransaksiAll,
+    myTransaksiFiltered,
+    totalIn,
+    totalOut,
+    saldoBersih,
+    totalVerifiedUser,
+    myFilteredVerifiedUser,
+    myPendingCount,
+    myRejectedList,
+    filteredTransaksiAdmin,
+    filteredKasKeluarAdmin,
+    filteredTotalIn,
+    filteredTotalOut,
+    filteredSaldoBersih,
+    hasActiveFilter,
+    pendingTransactions,
+    pendingCount,
+    kasHealthRatio,
+    monthlyStats,
+    memberStats,
+    unpaidMembersThisMonth,
+    monthlyMatrix,
+    matrixYear,
+    setMatrixYear,
   };
 }

@@ -1,11 +1,27 @@
 // === Utility functions for formatting, CSV export, and PDF print ===
 
 /**
+ * Target iuran wajib kas per bulan (Rp) — mudah diubah di satu tempat
+ */
+export const MONTHLY_KAS_TARGET = 20000;
+
+/**
+ * Format nomor HP Indonesia ke format WhatsApp internasional (08xxx -> 628xxx)
+ */
+export const formatWaPhone = (rawPhone) => {
+  const digits = String(rawPhone || "").replace(/[^0-9]/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("0")) return "62" + digits.slice(1);
+  if (digits.startsWith("8")) return "62" + digits;
+  return digits;
+};
+
+/**
  * Format date string to Indonesian locale
  */
 export const formatTanggalIndo = (dateStr) => {
   if (!dateStr) return "";
-  const parts = dateStr.split("-");
+  const parts = String(dateStr).slice(0, 10).split("-");
   if (parts.length !== 3) return dateStr;
   const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
   return d.toLocaleDateString("id-ID", {
@@ -16,10 +32,10 @@ export const formatTanggalIndo = (dateStr) => {
 };
 
 /**
- * Format currency to Indonesian Rupiah
+ * Format currency to Indonesian Rupiah (without prefix)
  */
 export const formatRupiah = (amount) => {
-  return (parseInt(amount) || 0).toLocaleString("id-ID");
+  return (parseInt(amount, 10) || 0).toLocaleString("id-ID");
 };
 
 /**
@@ -74,6 +90,27 @@ export const getCurrentMonthRange = () => {
 };
 
 /**
+ * Get current month label in Indonesian (e.g. "Desember 2026")
+ */
+export const getCurrentMonthLabel = () => {
+  return new Date().toLocaleDateString("id-ID", {
+    month: "long",
+    year: "numeric",
+  });
+};
+
+/**
+ * Time-aware Indonesian greeting
+ */
+export const getGreetingByTime = () => {
+  const hour = new Date().getHours();
+  if (hour >= 4 && hour < 11) return "Selamat Pagi";
+  if (hour >= 11 && hour < 15) return "Selamat Siang";
+  if (hour >= 15 && hour < 18) return "Selamat Sore";
+  return "Selamat Malam";
+};
+
+/**
  * Generate period label for printing
  */
 export const getLabelPeriode = (startDate, endDate) => {
@@ -89,7 +126,7 @@ export const getLabelPeriode = (startDate, endDate) => {
  * Compress image file to reduce size (for mobile performance)
  * Returns a base64 string of the compressed image
  */
-export const compressImage = (file, maxWidth = 800, quality = 0.6) => {
+export const compressImage = (file, maxWidth = 720, quality = 0.6) => {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.readAsDataURL(file);
@@ -114,6 +151,42 @@ export const compressImage = (file, maxWidth = 800, quality = 0.6) => {
         // Convert to JPEG with quality compression
         const compressed = canvas.toDataURL("image/jpeg", quality);
         resolve(compressed);
+      };
+      img.onerror = reject;
+    };
+    reader.onerror = reject;
+  });
+};
+
+/**
+ * Compress image file directly into a lightweight JPEG Blob for Supabase Storage upload
+ */
+export const compressImageToBlob = (file, maxWidth = 960, quality = 0.72) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = (e) => {
+      const img = new Image();
+      img.src = e.target.result;
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        let { width, height } = img;
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error("Gagal mengompresi gambar bukti."));
+          },
+          "image/jpeg",
+          quality
+        );
       };
       img.onerror = reject;
     };

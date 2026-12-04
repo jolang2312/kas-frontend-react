@@ -29,20 +29,21 @@ export default function Toast({ toast, onClose }) {
   };
 
   return (
-    <div className="fixed bottom-5 right-5 left-5 sm:left-auto sm:max-w-md z-[99999] animate-fade-up">
+    <div className="fixed top-4 right-4 left-4 sm:left-auto sm:max-w-md z-[99999] animate-fade-up pointer-events-none">
       <div
-        className={`flex items-center justify-between gap-3 px-4 py-3 border rounded-xl shadow-2xl backdrop-blur-md ${getBorderColor()}`}
+        className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 border rounded-2xl shadow-2xl md:backdrop-blur-md ${getBorderColor()}`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           {getIcon()}
-          <span className="text-xs font-semibold tracking-wide truncate">
+          <span className="text-xs font-semibold tracking-wide break-words">
             {toast.message}
           </span>
         </div>
         {onClose && (
           <button
+            type="button"
             onClick={onClose}
-            className="text-zinc-400 hover:text-white p-1 transition rounded-lg hover:bg-white/10"
+            className="text-zinc-400 hover:text-white p-1 transition rounded-lg hover:bg-white/10 shrink-0"
             aria-label="Tutup notifikasi"
           >
             <X className="w-3.5 h-3.5" />

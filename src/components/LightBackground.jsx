@@ -1,20 +1,21 @@
 import React from "react";
 
+/**
+ * Pure CSS radial-gradient ambient glow.
+ * Zero CSS filter: blur() -> zero GPU overdraw / lag on mobile phones.
+ */
 export default function LightBackground() {
   return (
-    <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-      {/* Subtle background glow - pure CSS, zero WebGL/RAM cost */}
-      <div className="absolute -top-[15%] -left-[10%] w-[450px] h-[450px] rounded-full bg-orange-600/5 blur-[120px]" />
-      <div className="absolute top-[40%] -right-[10%] w-[500px] h-[500px] rounded-full bg-blue-600/5 blur-[140px]" />
-      <div className="absolute -bottom-[10%] left-[20%] w-[400px] h-[400px] rounded-full bg-amber-600/5 blur-[120px]" />
-      {/* Subtle grid pattern overlay */}
-      <div
-        className="absolute inset-0 opacity-[0.015]"
-        style={{
-          backgroundImage: `linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)`,
-          backgroundSize: "40px 40px",
-        }}
-      />
-    </div>
+    <div
+      aria-hidden="true"
+      className="fixed inset-0 pointer-events-none z-0 overflow-hidden"
+      style={{
+        backgroundImage: `
+          radial-gradient(600px circle at 8% -5%, rgba(249, 115, 22, 0.08), transparent 60%),
+          radial-gradient(520px circle at 95% 42%, rgba(59, 130, 246, 0.06), transparent 60%),
+          radial-gradient(480px circle at 25% 100%, rgba(245, 158, 11, 0.06), transparent 60%)
+        `,
+      }}
+    />
   );
 }

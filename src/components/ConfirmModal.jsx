@@ -3,7 +3,6 @@ import { AlertCircle, HelpCircle, Check } from "lucide-react";
 
 /**
  * Universal Dialog for confirmations and prompt inputs
- * Replaces window.confirm() and window.prompt() cleanly
  */
 export default function ConfirmModal({
   isOpen,
@@ -35,11 +34,11 @@ export default function ConfirmModal({
   return (
     <div
       onClick={onCancel}
-      className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[99999] flex items-center justify-center p-4 animate-fade-up"
+      className="fixed inset-0 bg-black/80 md:backdrop-blur-sm z-[99999] flex items-center justify-center p-4 animate-fade-up"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-zinc-900 border border-zinc-700 rounded-2xl p-5 sm:p-6 shadow-2xl relative"
+        className="w-full max-w-md bg-zinc-900 border border-zinc-700/80 rounded-2xl p-5 sm:p-6 shadow-2xl relative"
       >
         <div className="flex items-start gap-3 mb-3">
           <div
@@ -81,13 +80,13 @@ export default function ConfirmModal({
             <button
               type="button"
               onClick={onCancel}
-              className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-semibold transition border border-zinc-700"
+              className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-750 text-zinc-300 text-xs font-semibold transition border border-zinc-700 cursor-pointer"
             >
               {cancelLabel}
             </button>
             <button
               type="submit"
-              className={`px-4 py-2 rounded-xl text-white text-xs font-bold transition shadow-lg flex items-center gap-1.5 ${
+              className={`px-4 py-2 rounded-xl text-white text-xs font-bold transition shadow-lg flex items-center gap-1.5 cursor-pointer ${
                 isDanger
                   ? "bg-rose-600 hover:bg-rose-500 shadow-rose-950/40"
                   : "bg-orange-600 hover:bg-orange-500 shadow-orange-950/40"

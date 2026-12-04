@@ -1,13 +1,17 @@
-import React, { useState } from "react";
+import React from "react";
 import FilterBar from "./FilterBar";
 import TransactionTable from "./TransactionTable";
 import ExpenseSection from "./ExpenseSection";
 import MemberManagement from "./MemberManagement";
-import { ArrowUpRight, ArrowDownRight, Users, ListFilter } from "lucide-react";
+import CashflowChart from "./CashflowChart";
+import MonthlyMatrix from "./MonthlyMatrix";
+import { ArrowUpRight, ArrowDownRight, Users, BarChart3, CalendarDays, ListFilter } from "lucide-react";
 import { formatRupiah, getLabelPeriode } from "../utils/formatters";
 
 export default function AdminDashboard({
-  // Filter props
+  activeTab = "transaksi",
+  setActiveTab,
+
   filterStartDate,
   setFilterStartDate,
   filterEndDate,
@@ -22,28 +26,36 @@ export default function AdminDashboard({
   onSetBulanIni,
   onExportCSV,
   onPrintPDF,
+  onCopySummary,
   hasActiveFilter,
 
-  // Data
   filteredTransaksi = [],
   filteredKasKeluar = [],
   members = [],
+  memberStats = [],
+  monthlyMatrix = [],
+  matrixYear,
+  setMatrixYear,
+  monthlyStats = [],
   filteredTotalIn,
   filteredTotalOut,
   filteredSaldoBersih,
 
-  // Handlers
   onApprove,
   onReject,
+  onBatchApprove,
+  onEditTransaction,
+  onDeleteTransaction,
   onViewProof,
   onAddExpense,
+  onDeleteExpense,
   onAddMember,
   onEditMember,
   onDeleteMember,
+  onSaveMemberPhone,
+  onShowToast,
   loadingAction = false,
 }) {
-  const [activeTab, setActiveTab] = useState("transaksi"); // "transaksi" | "pengeluaran" | "anggota" | "semua"
-
   const periodeLabel = getLabelPeriode(filterStartDate, filterEndDate);
   const summaryText = hasActiveFilter
     ? `Periode: ${periodeLabel} • Masuk: +Rp ${formatRupiah(
@@ -72,16 +84,17 @@ export default function AdminDashboard({
         onSetBulanIni={onSetBulanIni}
         onExportCSV={onExportCSV}
         onPrintPDF={onPrintPDF}
+        onCopySummary={onCopySummary}
         hasActiveFilter={hasActiveFilter}
         summaryText={summaryText}
       />
 
-      {/* Navigation Tabs (Easier navigation for mobile & laptop) */}
-      <div className="flex items-center gap-1.5 p-1 rounded-xl bg-zinc-900 border border-zinc-800 overflow-x-auto">
+      {/* Navigation Tabs */}
+      <div className="flex items-center gap-1.5 p-1 rounded-xl bg-zinc-900/95 border border-zinc-800 overflow-x-auto no-scrollbar">
         <button
           type="button"
           onClick={() => setActiveTab("transaksi")}
-          className={`flex-1 min-w-[120px] py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+          className={`flex-1 min-w-[115px] py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
             activeTab === "transaksi"
               ? "bg-orange-600 text-white shadow-sm"
               : "text-zinc-400 hover:text-white"
@@ -93,21 +106,34 @@ export default function AdminDashboard({
 
         <button
           type="button"
+          onClick={() => setActiveTab("matriks")}
+          className={`flex-1 min-w-[125px] py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            activeTab === "matriks"
+              ? "bg-amber-600 text-white shadow-sm"
+              : "text-zinc-400 hover:text-white"
+          }`}
+        >
+          <CalendarDays className="w-3.5 h-3.5 text-amber-300" />
+          <span>Matriks Iuran</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab("pengeluaran")}
-          className={`flex-1 min-w-[120px] py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+          className={`flex-1 min-w-[110px] py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
             activeTab === "pengeluaran"
               ? "bg-rose-600 text-white shadow-sm"
               : "text-zinc-400 hover:text-white"
           }`}
         >
           <ArrowDownRight className="w-3.5 h-3.5 text-rose-400" />
-          <span>Pengeluaran ({filteredKasKeluar.length})</span>
+          <span>Keluar ({filteredKasKeluar.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("anggota")}
-          className={`flex-1 min-w-[120px] py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+          className={`flex-1 min-w-[110px] py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
             activeTab === "anggota"
               ? "bg-cyan-600 text-white shadow-sm"
               : "text-zinc-400 hover:text-white"
@@ -115,6 +141,19 @@ export default function AdminDashboard({
         >
           <Users className="w-3.5 h-3.5 text-cyan-400" />
           <span>Anggota ({members.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("analitik")}
+          className={`flex-1 min-w-[100px] py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            activeTab === "analitik"
+              ? "bg-indigo-600 text-white shadow-sm"
+              : "text-zinc-400 hover:text-white"
+          }`}
+        >
+          <BarChart3 className="w-3.5 h-3.5 text-indigo-300" />
+          <span>Analitik</span>
         </button>
 
         <button
@@ -127,13 +166,13 @@ export default function AdminDashboard({
           }`}
         >
           <ListFilter className="w-3.5 h-3.5 text-zinc-300" />
-          <span>Tampilkan Semua</span>
+          <span>Semua</span>
         </button>
       </div>
 
       {/* Tab 1: Kas Masuk / Transaksi */}
       {(activeTab === "transaksi" || activeTab === "semua") && (
-        <div className="p-4 sm:p-6 rounded-2xl bg-zinc-900/80 border border-zinc-800 shadow-sm space-y-4">
+        <div className="p-4 sm:p-6 rounded-2xl bg-zinc-900/90 border border-zinc-800 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-zinc-800">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400">
@@ -158,31 +197,52 @@ export default function AdminDashboard({
             isAdmin={true}
             onApprove={onApprove}
             onReject={onReject}
+            onBatchApprove={onBatchApprove}
+            onEditTransaction={onEditTransaction}
+            onDeleteTransaction={onDeleteTransaction}
             onViewProof={onViewProof}
             itemsPerPage={15}
           />
         </div>
       )}
 
-      {/* Tab 2: Pengeluaran Kas */}
+      {/* Tab 2: Matriks Iuran 12 Bulan + Tagih WA */}
+      {(activeTab === "matriks" || activeTab === "semua") && (
+        <MonthlyMatrix
+          monthlyMatrix={monthlyMatrix}
+          matrixYear={matrixYear}
+          setMatrixYear={setMatrixYear}
+          onSaveMemberPhone={onSaveMemberPhone}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {/* Tab 3: Pengeluaran Kas */}
       {(activeTab === "pengeluaran" || activeTab === "semua") && (
         <ExpenseSection
           expenses={filteredKasKeluar}
           onAddExpense={onAddExpense}
+          onDeleteExpense={onDeleteExpense}
           loading={loadingAction}
           itemsPerPage={10}
         />
       )}
 
-      {/* Tab 3: Kelola Anggota */}
+      {/* Tab 4: Kelola Anggota */}
       {(activeTab === "anggota" || activeTab === "semua") && (
         <MemberManagement
           members={members}
+          memberStats={memberStats}
           onAddMember={onAddMember}
           onEditMember={onEditMember}
           onDeleteMember={onDeleteMember}
           loading={loadingAction}
         />
+      )}
+
+      {/* Tab 5: Analitik Tren 6 Bulan */}
+      {(activeTab === "analitik" || activeTab === "semua") && (
+        <CashflowChart monthlyStats={monthlyStats} />
       )}
     </div>
   );
