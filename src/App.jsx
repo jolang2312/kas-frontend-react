@@ -16,6 +16,7 @@ import ProofModal from "./components/ProofModal";
 import ConfirmModal from "./components/ConfirmModal";
 import EditTransactionModal from "./components/EditTransactionModal";
 import Toast from "./components/Toast";
+import DeveloperFooter from "./components/DeveloperFooter";
 
 // Lazy-loaded Heavy Dashboards & Assistant
 const AdminDashboard = lazy(() => import("./components/AdminDashboard"));
@@ -710,6 +711,8 @@ export default function App() {
               </ErrorBoundary>
             )}
           </main>
+
+          <DeveloperFooter />
         </div>
       )}
     </div>

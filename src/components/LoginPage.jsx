@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Mail, Lock, Eye, EyeOff, ChevronRight, AlertCircle, RefreshCw, Shield, Sparkles } from "lucide-react";
 import logoImg from "../assets/logo.jpeg";
+import DeveloperFooter from "./DeveloperFooter";
 
 export default function LoginPage({ onLogin, loading = false, error = "" }) {
   const [email, setEmail] = useState(() => {
@@ -29,7 +30,7 @@ export default function LoginPage({ onLogin, loading = false, error = "" }) {
   };
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center px-4 py-8 sm:py-12 z-10">
+    <div className="relative min-h-screen flex flex-col items-center justify-center px-4 py-8 sm:py-12 z-10">
       <div className="max-w-4xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         {/* Left Column: Branding */}
         <div className="lg:col-span-6 space-y-4 text-center lg:text-left">
@@ -177,6 +178,8 @@ export default function LoginPage({ onLogin, loading = false, error = "" }) {
           </div>
         </div>
       </div>
+
+      <DeveloperFooter compact />
     </div>
   );
 }
