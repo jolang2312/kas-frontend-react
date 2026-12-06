@@ -22,3 +22,11 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+.vercel
+.env*
+
+# Android signing keys & binaries
+*.keystore
+*.jks
+*.apk

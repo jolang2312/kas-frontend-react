@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.kas_frontend_react.twa",
+        "sha256_cert_fingerprints": ["BA:BA:15:A8:E6:97:69:13:3C:95:20:DD:C0:D8:D9:51:32:D0:E4:EA:9E:8D:0B:1C:92:7F:67:27:9E:E6:89:C7"]
+      }
+    }]

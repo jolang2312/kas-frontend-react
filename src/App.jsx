@@ -17,6 +17,8 @@ import ConfirmModal from "./components/ConfirmModal";
 import EditTransactionModal from "./components/EditTransactionModal";
 import Toast from "./components/Toast";
 import DeveloperFooter from "./components/DeveloperFooter";
+import InstallAppBanner from "./components/InstallAppBanner";
+import OfflineBanner from "./components/OfflineBanner";
 
 // Lazy-loaded Heavy Dashboards & Assistant
 const AdminDashboard = lazy(() => import("./components/AdminDashboard"));
@@ -80,6 +82,10 @@ export default function App() {
       setToast((prev) => (prev?.message === message ? null : prev));
     }, 3500);
   }, []);
+
+  const handlePwaInstalled = useCallback(() => {
+    showToast("Aplikasi Southern Kas berhasil dipasang!", "success");
+  }, [showToast]);
 
   // Proof Modal State (accepts transaction object or URL string)
   const [selectedProof, setSelectedProof] = useState(null);
@@ -511,8 +517,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#030306] text-zinc-100 font-sans antialiased selection:bg-orange-500/30 selection:text-white relative">
+      <OfflineBanner />
       <LightBackground />
       <Toast toast={toast} onClose={() => setToast(null)} />
+      <InstallAppBanner hasFloatingChat={Boolean(user)} onInstalled={handlePwaInstalled} />
 
       {/* MAS YUD CHATBOT */}
       {user && (
