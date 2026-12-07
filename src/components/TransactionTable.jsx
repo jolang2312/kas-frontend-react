@@ -11,6 +11,7 @@ import {
   Edit2,
   Trash2,
   CheckCheck,
+  ArrowUpRight,
 } from "lucide-react";
 import {
   formatRupiah,
@@ -22,6 +23,7 @@ import {
 function TransactionTable({
   transaksi = [],
   isAdmin = false,
+  loading = false,
   onApprove,
   onReject,
   onBatchApprove,
@@ -66,6 +68,28 @@ function TransactionTable({
       setCurrentPage(page);
     }
   };
+
+  if (loading && transaksi.length === 0) {
+    return (
+      <div className="space-y-2.5 animate-pulse">
+        {[1, 2, 3, 4].map((idx) => (
+          <div
+            key={idx}
+            className="p-3.5 rounded-xl bg-zinc-950/70 border border-zinc-800/70 flex items-center justify-between gap-3"
+          >
+            <div className="space-y-2 flex-1">
+              <div className="h-3.5 w-48 rounded bg-zinc-800" />
+              <div className="h-3 w-32 rounded bg-zinc-800/70" />
+            </div>
+            <div className="space-y-1.5 text-right">
+              <div className="h-4 w-24 rounded bg-zinc-800 ml-auto" />
+              <div className="h-4 w-16 rounded-full bg-zinc-800/70 ml-auto" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   if (transaksi.length === 0) {
     return (
@@ -167,13 +191,19 @@ function TransactionTable({
                       )}
                     </td>
                   )}
-                  <td className="py-3 px-3.5 font-mono text-zinc-400 whitespace-nowrap">
+                  <td className="py-3 px-3.5 font-mono tabular-nums text-zinc-400 whitespace-nowrap">
                     <div>{item.transaction_date || "-"}</div>
-                    {item.payment_method && (
-                      <span className="text-[10px] text-zinc-500 uppercase">
-                        {item.payment_method}
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[9px] font-sans font-bold">
+                        <ArrowUpRight className="w-2.5 h-2.5" />
+                        Masuk
                       </span>
-                    )}
+                      {item.payment_method && (
+                        <span className="text-[10px] text-zinc-500 uppercase">
+                          {item.payment_method}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="py-3 px-3.5 font-medium text-white max-w-xs">
                     <div className="truncate">{item.payer_name || item.keterangan || "-"}</div>
@@ -184,7 +214,7 @@ function TransactionTable({
                       </div>
                     )}
                   </td>
-                  <td className="py-3 px-3.5 font-mono font-bold text-emerald-400 whitespace-nowrap">
+                  <td className="py-3 px-3.5 font-mono tabular-nums font-bold text-emerald-400 whitespace-nowrap">
                     +Rp {formatRupiah(item.amount || item.jumlah)}
                   </td>
                   <td className="py-3 px-3.5 whitespace-nowrap">
@@ -297,7 +327,7 @@ function TransactionTable({
           const checked = validSelectedIds.includes(item.id);
 
           return (
-            <div key={item.id} className="py-3.5 space-y-2 cv-auto">
+            <div key={item.id} className="py-3.5 pl-2.5 border-l-2 border-emerald-500/50 space-y-2 cv-auto">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2.5 min-w-0">
                   {isAdmin && pending && (
@@ -310,10 +340,16 @@ function TransactionTable({
                     />
                   )}
                   <div className="min-w-0">
-                    <div className="font-semibold text-white text-xs truncate">
-                      {item.payer_name || item.keterangan || "-"}
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[9px] font-bold shrink-0">
+                        <ArrowUpRight className="w-2.5 h-2.5" />
+                        Masuk
+                      </span>
+                      <span className="font-semibold text-white text-xs truncate">
+                        {item.payer_name || item.keterangan || "-"}
+                      </span>
                     </div>
-                    <div className="text-[11px] text-zinc-400 font-mono mt-0.5 flex items-center gap-2">
+                    <div className="text-[11px] text-zinc-400 font-mono tabular-nums mt-1 flex items-center gap-2">
                       <span>{item.transaction_date || "-"}</span>
                       {item.payment_method && (
                         <span className="px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-300 text-[9px]">
@@ -323,7 +359,7 @@ function TransactionTable({
                     </div>
                   </div>
                 </div>
-                <div className="font-mono font-bold text-emerald-400 text-xs shrink-0">
+                <div className="font-mono tabular-nums font-bold text-emerald-400 text-xs shrink-0">
                   +Rp {formatRupiah(item.amount || item.jumlah)}
                 </div>
               </div>

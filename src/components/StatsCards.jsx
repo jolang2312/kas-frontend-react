@@ -23,7 +23,7 @@ function StatsCards({
         tabIndex={0}
         onClick={() => onSelectFilter && onSelectFilter("all")}
         onKeyDown={(e) => e.key === "Enter" && onSelectFilter && onSelectFilter("all")}
-        className={`p-4 sm:p-5 rounded-2xl bg-zinc-900/90 border transition-colors cursor-pointer relative overflow-hidden ${
+        className={`p-4 sm:p-5 rounded-2xl bg-zinc-900/90 border transition duration-150 active:scale-[0.99] cursor-pointer relative overflow-hidden ${
           activeFilter === "all"
             ? "border-orange-500/60 shadow-lg shadow-orange-950/20 bg-gradient-to-br from-zinc-900 to-orange-950/20"
             : "border-zinc-800 hover:border-zinc-700"
@@ -38,7 +38,7 @@ function StatsCards({
             <Wallet className="w-4 h-4" />
           </div>
         </div>
-        <div className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight font-mono">
+        <div className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight font-mono tabular-nums">
           Rp {formatRupiah(isAdmin ? saldoBersih : totalVerifiedUser)}
         </div>
         <div className="mt-3 pt-2.5 border-t border-zinc-800/80 flex items-center justify-between text-xs text-zinc-400">
@@ -58,7 +58,7 @@ function StatsCards({
         tabIndex={0}
         onClick={() => onSelectFilter && onSelectFilter("in")}
         onKeyDown={(e) => e.key === "Enter" && onSelectFilter && onSelectFilter("in")}
-        className={`p-4 sm:p-5 rounded-2xl bg-zinc-900/90 border transition-colors cursor-pointer relative overflow-hidden ${
+        className={`p-4 sm:p-5 rounded-2xl bg-zinc-900/90 border transition duration-150 active:scale-[0.99] cursor-pointer relative overflow-hidden ${
           activeFilter === "in"
             ? "border-emerald-500/60 shadow-lg shadow-emerald-950/20 bg-gradient-to-br from-zinc-900 to-emerald-950/20"
             : "border-zinc-800 hover:border-zinc-700"
@@ -73,7 +73,7 @@ function StatsCards({
             <ArrowUpRight className="w-4 h-4" />
           </div>
         </div>
-        <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400 tracking-tight font-mono">
+        <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400 tracking-tight font-mono tabular-nums">
           +Rp {formatRupiah(totalIn)}
         </div>
         <div className="mt-3 pt-2.5 border-t border-zinc-800/80 flex items-center justify-between text-xs text-zinc-400">
@@ -94,7 +94,7 @@ function StatsCards({
         tabIndex={0}
         onClick={() => onSelectFilter && onSelectFilter("out")}
         onKeyDown={(e) => e.key === "Enter" && onSelectFilter && onSelectFilter("out")}
-        className={`p-4 sm:p-5 rounded-2xl bg-zinc-900/90 border transition-colors cursor-pointer relative overflow-hidden sm:col-span-2 lg:col-span-1 ${
+        className={`p-4 sm:p-5 rounded-2xl bg-zinc-900/90 border transition duration-150 active:scale-[0.99] cursor-pointer relative overflow-hidden sm:col-span-2 lg:col-span-1 ${
           activeFilter === "out"
             ? "border-rose-500/60 shadow-lg shadow-rose-950/20 bg-gradient-to-br from-zinc-900 to-rose-950/20"
             : "border-zinc-800 hover:border-zinc-700"
@@ -109,7 +109,7 @@ function StatsCards({
             <ArrowDownRight className="w-4 h-4" />
           </div>
         </div>
-        <div className="text-2xl sm:text-3xl font-extrabold text-rose-400 tracking-tight font-mono">
+        <div className="text-2xl sm:text-3xl font-extrabold text-rose-400 tracking-tight font-mono tabular-nums">
           -Rp {formatRupiah(totalOut)}
         </div>
         <div className="mt-3 pt-2.5 border-t border-zinc-800/80 flex items-center justify-between text-xs text-zinc-400">

@@ -36,6 +36,7 @@ export default function InputForm({ onSuccess, onShowToast, prefillData, onClear
   const [copied, setCopied] = useState(false);
   const [imgError, setImgError] = useState(false);
   const [previewUrl, setPreviewUrl] = useState(null);
+  const [chipMode, setChipMode] = useState("set"); // "set" | "add"
 
   const nomorDana = "083153755970";
   const namaPemilik = "Santio Aril";
@@ -83,8 +84,8 @@ export default function InputForm({ onSuccess, onShowToast, prefillData, onClear
     setErrorMsg("");
 
     const numericAmount = parseInt(nominal, 10) || 0;
-    if (numericAmount < 10000) {
-      setErrorMsg("Minimal pembayaran kas adalah Rp 10.000.");
+    if (numericAmount < 5000) {
+      setErrorMsg("Minimal pembayaran kas adalah Rp 5.000.");
       return;
     }
 
@@ -329,22 +330,60 @@ export default function InputForm({ onSuccess, onShowToast, prefillData, onClear
             </div>
           )}
 
-          {/* Quick Nominal Buttons */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3.5">
-            {[20000, 25000, 50000, 100000].map((val) => (
-              <button
-                key={val}
-                type="button"
-                onClick={() => setNominal(String(val))}
-                className={`py-2 px-2.5 rounded-xl text-xs font-bold transition border cursor-pointer ${
-                  Number(nominal) === val
-                    ? "bg-orange-600 text-white border-orange-500 shadow-md shadow-orange-950/30"
-                    : "bg-zinc-950 text-zinc-300 hover:text-white border-zinc-800 hover:border-zinc-700"
-                }`}
-              >
-                Rp {formatRupiah(val)}
-              </button>
-            ))}
+          {/* Quick Amount Chips */}
+          <div className="mb-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 font-bold">
+                Nominal Cepat
+              </span>
+              <div className="inline-flex rounded-lg bg-zinc-950 border border-zinc-800 p-0.5 text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setChipMode("set")}
+                  className={`px-2 py-0.5 rounded-md transition duration-150 cursor-pointer ${
+                    chipMode === "set" ? "bg-orange-600 text-white" : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  Isi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChipMode("add")}
+                  className={`px-2 py-0.5 rounded-md transition duration-150 cursor-pointer ${
+                    chipMode === "add" ? "bg-orange-600 text-white" : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  + Tambah
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {[5000, 10000, 20000, 50000, 100000].map((val) => {
+                const isSelected = chipMode === "set" && Number(nominal) === val;
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => {
+                      if (chipMode === "add") {
+                        const current = parseInt(nominal, 10) || 0;
+                        setNominal(String(current + val));
+                      } else {
+                        setNominal(String(val));
+                      }
+                    }}
+                    className={`flex-1 min-w-[92px] py-2 px-2.5 rounded-xl text-xs font-bold font-mono tabular-nums transition duration-150 active:scale-[0.98] border cursor-pointer ${
+                      isSelected
+                        ? "bg-orange-600 text-white border-orange-500 shadow-md shadow-orange-950/30"
+                        : "bg-zinc-950 text-zinc-300 hover:text-white border-zinc-800 hover:border-zinc-700"
+                    }`}
+                  >
+                    {chipMode === "add" ? `+` : ""}Rp {formatRupiah(val)}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <form onSubmit={handleLanjutKonfirmasi} className="space-y-3">
@@ -445,7 +484,7 @@ export default function InputForm({ onSuccess, onShowToast, prefillData, onClear
 
             <button
               type="submit"
-              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold text-xs uppercase tracking-wider transition shadow-lg shadow-orange-950/40 flex items-center justify-center gap-2 cursor-pointer mt-2"
+              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 active:scale-[0.98] text-white font-bold text-xs uppercase tracking-wider transition duration-150 shadow-lg shadow-orange-950/40 flex items-center justify-center gap-2 cursor-pointer mt-2"
             >
               <span>Lanjut Konfirmasi</span>
               <ArrowRight className="w-4 h-4" />
@@ -515,7 +554,7 @@ export default function InputForm({ onSuccess, onShowToast, prefillData, onClear
               type="button"
               disabled={loading}
               onClick={handleSimpanTransaksi}
-              className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow-lg shadow-emerald-950/40 flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white text-xs font-bold transition duration-150 shadow-lg shadow-emerald-950/40 flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{loading ? "Mengunggah..." : "Kirim Sekarang"}</span>

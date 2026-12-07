@@ -22,6 +22,7 @@ export function useKasData(user) {
   const [kasKeluar, setKasKeluar] = useState([]);
   const [anggotaList, setAnggotaList] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadedUserId, setLoadedUserId] = useState(null);
 
   const [anchorDate] = useState(() => {
     const now = new Date();
@@ -36,6 +37,7 @@ export function useKasData(user) {
   const [filterMemberName, setFilterMemberName] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all"); // "all" | "income" | "expense"
 
   const deferredSearch = useDeferredValue(searchQuery);
   const deferredMemberName = useDeferredValue(filterMemberName);
@@ -109,16 +111,30 @@ export function useKasData(user) {
 
   // Initial load when user changes
   useEffect(() => {
-    if (user) {
-      fetchTransaksi();
-      fetchKasKeluar();
-      if (isAdmin) fetchAnggota();
+    let cancelled = false;
+    if (user?.id) {
+      Promise.all([
+        fetchTransaksi(),
+        fetchKasKeluar(),
+        isAdmin ? fetchAnggota() : Promise.resolve(),
+      ]).finally(() => {
+        if (!cancelled) setLoadedUserId(user.id);
+      });
     } else {
-      setTransaksi([]);
-      setKasKeluar([]);
-      setAnggotaList([]);
+      Promise.resolve().then(() => {
+        if (cancelled) return;
+        setTransaksi([]);
+        setKasKeluar([]);
+        setAnggotaList([]);
+        setLoadedUserId(null);
+      });
     }
-  }, [user, isAdmin, fetchTransaksi, fetchKasKeluar, fetchAnggota]);
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, isAdmin, fetchTransaksi, fetchKasKeluar, fetchAnggota]);
+
+  const loadingData = Boolean(user?.id) && loadedUserId !== user?.id;
 
   // --- Supabase Realtime Subscriptions (Auto-sync without manual refresh) ---
   useEffect(() => {
@@ -182,6 +198,7 @@ export function useKasData(user) {
     setFilterMemberName("");
     setSearchQuery("");
     setStatusFilter("all");
+    setTypeFilter("all");
   }, []);
 
   // --- Member-specific filtered data ---
@@ -274,7 +291,12 @@ export function useKasData(user) {
   const filteredSaldoBersih = filteredTotalIn - filteredTotalOut;
 
   const hasActiveFilter = Boolean(
-    filterStartDate || filterEndDate || filterMemberName || searchQuery || statusFilter !== "all"
+    filterStartDate ||
+      filterEndDate ||
+      filterMemberName ||
+      searchQuery ||
+      statusFilter !== "all" ||
+      typeFilter !== "all"
   );
 
   const pendingTransactions = useMemo(() => {
@@ -447,6 +469,7 @@ export function useKasData(user) {
     fetchAnggota,
     refreshAllData,
     refreshing,
+    loadingData,
     filterStartDate,
     setFilterStartDate,
     filterEndDate,
@@ -457,6 +480,8 @@ export function useKasData(user) {
     setSearchQuery,
     statusFilter,
     setStatusFilter,
+    typeFilter,
+    setTypeFilter,
     resetFilters,
     isAdmin,
     myTransaksiAll,

@@ -7,44 +7,93 @@ import { formatStatusLabel, formatRupiah, escapeHtml, escapeCsv } from "./format
 export const buildWhatsAppSummary = ({
   isAdmin,
   user,
-  filteredTotalIn,
-  filteredTotalOut,
-  filteredSaldoBersih,
+  filteredTransaksi = [],
+  filteredKasKeluar = [],
+  filteredTotalIn = 0,
+  filteredTotalOut = 0,
+  filteredSaldoBersih = 0,
   pendingCount = 0,
   myFilteredVerified = 0,
   myTransaksiFiltered = [],
   unpaidMembers = [],
+  typeFilter = "all",
   labelPeriode,
   tanggalCetak,
 }) => {
-  if (isAdmin) {
-    const lines = [
-      `*LAPORAN KAS SOUTHERN BASE*`,
-      `Periode: ${labelPeriode}`,
-      `Tanggal Update: ${tanggalCetak}`,
-      ``,
-      `• Pemasukan Disetujui: +Rp ${formatRupiah(filteredTotalIn)}`,
-      `• Total Pengeluaran: -Rp ${formatRupiah(filteredTotalOut)}`,
-      `• *Saldo Bersih: Rp ${formatRupiah(filteredSaldoBersih)}*`,
-      `• Menunggu Verifikasi: ${pendingCount} transaksi`,
-    ];
-    if (unpaidMembers.length > 0) {
-      lines.push(
-        ``,
-        `*Belum Setor Bulan Ini (${unpaidMembers.length} orang):*`,
-        unpaidMembers.map((m) => `- ${m.name}`).join("\n")
-      );
-    }
-    return lines.join("\n");
+  const incomeList = isAdmin ? filteredTransaksi : myTransaksiFiltered;
+  const combinedItems = [];
+
+  if (typeFilter !== "expense") {
+    incomeList.forEach((t) => {
+      combinedItems.push({
+        date: String(t.transaction_date || "-").slice(0, 10),
+        label: t.payer_name || t.keterangan || "-",
+        amount: parseInt(t.amount || t.jumlah || 0, 10) || 0,
+        kind: "in",
+        status: formatStatusLabel(t.status),
+      });
+    });
   }
 
-  return [
-    `*RINGKASAN KAS SAYA — SOUTHERN BASE*`,
-    `Nama: ${user?.name || "Anggota"}`,
-    `Periode: ${labelPeriode}`,
-    `Total Kas Disetujui: *Rp ${formatRupiah(myFilteredVerified)}*`,
-    `Jumlah Catatan: ${myTransaksiFiltered.length} transaksi`,
-  ].join("\n");
+  if (typeFilter !== "income") {
+    filteredKasKeluar.forEach((k) => {
+      combinedItems.push({
+        date: String(k.expense_date || "-").slice(0, 10),
+        label: k.title || "Pengeluaran",
+        amount: parseInt(k.amount || 0, 10) || 0,
+        kind: "out",
+        status: "Keluar",
+      });
+    });
+  }
+
+  combinedItems.sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0));
+  const previewItems = combinedItems.slice(0, 10);
+
+  const lines = isAdmin
+    ? [
+        `*REKAP KAS SOUTHERN BASE*`,
+        `Periode: ${labelPeriode}`,
+        `Tanggal Update: ${tanggalCetak}`,
+        ``,
+        `• Total Pemasukan: +Rp ${formatRupiah(filteredTotalIn)}`,
+        `• Total Pengeluaran: -Rp ${formatRupiah(filteredTotalOut)}`,
+        `• *Saldo Akhir / Bersih: Rp ${formatRupiah(filteredSaldoBersih)}*`,
+        `• Menunggu Verifikasi: ${pendingCount} transaksi`,
+      ]
+    : [
+        `*REKAP KAS — ${user?.name || "ANGGOTA"} (SOUTHERN BASE)*`,
+        `Periode: ${labelPeriode}`,
+        `Tanggal Update: ${tanggalCetak}`,
+        ``,
+        `• Setoran Saya Disetujui: *Rp ${formatRupiah(myFilteredVerified)}*`,
+        `• Total Kas Masuk Org: +Rp ${formatRupiah(filteredTotalIn)}`,
+        `• Total Pengeluaran Org: -Rp ${formatRupiah(filteredTotalOut)}`,
+        `• *Saldo Akhir Org: Rp ${formatRupiah(filteredSaldoBersih)}*`,
+      ];
+
+  if (previewItems.length > 0) {
+    lines.push(``, `*Daftar Transaksi Ringkas (${combinedItems.length} data):*`);
+    previewItems.forEach((item, idx) => {
+      const sign = item.kind === "in" ? "+Rp" : "-Rp";
+      lines.push(
+        `${idx + 1}. ${item.date} | ${item.label} | ${sign} ${formatRupiah(item.amount)} (${item.status})`
+      );
+    });
+    if (combinedItems.length > previewItems.length) {
+      lines.push(`...dan ${combinedItems.length - previewItems.length} transaksi lainnya.`);
+    }
+  }
+
+  if (isAdmin && unpaidMembers.length > 0) {
+    lines.push(
+      ``,
+      `*Belum Setor Bulan Ini (${unpaidMembers.length} orang):*`,
+      unpaidMembers.map((m) => `- ${m.name}`).join("\n")
+    );
+  }
+
+  return lines.join("\n");
 };
 
 /**
@@ -53,13 +102,14 @@ export const buildWhatsAppSummary = ({
 export const exportToCSV = ({
   isAdmin,
   user,
-  filteredTransaksi,
-  filteredKasKeluar,
+  filteredTransaksi = [],
+  filteredKasKeluar = [],
   filteredTotalIn,
   filteredTotalOut,
   filteredSaldoBersih,
-  myTransaksiFiltered,
+  myTransaksiFiltered = [],
   myFilteredVerified,
+  typeFilter = "all",
   labelPeriode,
   tanggalCetak,
 }) => {
@@ -68,28 +118,33 @@ export const exportToCSV = ({
   if (isAdmin) {
     rows.push(["LAPORAN KAS SOUTHERN BASE", `Periode: ${labelPeriode}`]);
     rows.push(["Dicetak Oleh:", user?.name || "Admin", "Tanggal:", tanggalCetak]);
-    rows.push([]);
-    rows.push(["RINCIAN PEMBAYARAN KAS MASUK"]);
-    rows.push(["No", "Tanggal", "Pembayar / Anggota", "Nominal (Rp)", "Status", "Metode"]);
 
-    filteredTransaksi.forEach((t, i) => {
-      rows.push([
-        i + 1,
-        t.transaction_date || "-",
-        t.payer_name || t.keterangan || "-",
-        parseInt(t.amount || t.jumlah || 0, 10),
-        formatStatusLabel(t.status),
-        t.payment_method || "DANA",
-      ]);
-    });
+    if (typeFilter !== "expense") {
+      rows.push([]);
+      rows.push(["RINCIAN PEMBAYARAN KAS MASUK"]);
+      rows.push(["No", "Tanggal", "Pembayar / Anggota", "Nominal (Rp)", "Status", "Metode"]);
 
-    rows.push([]);
-    rows.push(["RINCIAN PENGELUARAN KAS"]);
-    rows.push(["No", "Tanggal", "Keterangan Pengeluaran", "Nominal (Rp)"]);
+      filteredTransaksi.forEach((t, i) => {
+        rows.push([
+          i + 1,
+          t.transaction_date || "-",
+          t.payer_name || t.keterangan || "-",
+          parseInt(t.amount || t.jumlah || 0, 10),
+          formatStatusLabel(t.status),
+          t.payment_method || "DANA",
+        ]);
+      });
+    }
 
-    filteredKasKeluar.forEach((k, i) => {
-      rows.push([i + 1, k.expense_date || "-", k.title || "-", parseInt(k.amount || 0, 10)]);
-    });
+    if (typeFilter !== "income") {
+      rows.push([]);
+      rows.push(["RINCIAN PENGELUARAN KAS"]);
+      rows.push(["No", "Tanggal", "Keterangan Pengeluaran", "Nominal (Rp)"]);
+
+      filteredKasKeluar.forEach((k, i) => {
+        rows.push([i + 1, k.expense_date || "-", k.title || "-", parseInt(k.amount || 0, 10)]);
+      });
+    }
 
     rows.push([]);
     rows.push(["REKAPITULASI"]);
@@ -99,21 +154,38 @@ export const exportToCSV = ({
   } else {
     rows.push([`RIWAYAT PEMBAYARAN KAS — ${user?.name || "ANGGOTA"}`]);
     rows.push(["Periode:", labelPeriode]);
-    rows.push([]);
-    rows.push(["No", "Tanggal", "Keterangan", "Nominal (Rp)", "Status"]);
 
-    myTransaksiFiltered.forEach((t, i) => {
-      rows.push([
-        i + 1,
-        t.transaction_date || "-",
-        t.payer_name || t.keterangan || "-",
-        parseInt(t.amount || t.jumlah || 0, 10),
-        formatStatusLabel(t.status),
-      ]);
-    });
+    if (typeFilter !== "expense") {
+      rows.push([]);
+      rows.push(["SETORAN KAS SAYA"]);
+      rows.push(["No", "Tanggal", "Keterangan", "Nominal (Rp)", "Status"]);
+
+      myTransaksiFiltered.forEach((t, i) => {
+        rows.push([
+          i + 1,
+          t.transaction_date || "-",
+          t.payer_name || t.keterangan || "-",
+          parseInt(t.amount || t.jumlah || 0, 10),
+          formatStatusLabel(t.status),
+        ]);
+      });
+    }
+
+    if (typeFilter !== "income" && filteredKasKeluar.length > 0) {
+      rows.push([]);
+      rows.push(["PENGELUARAN KAS ORGANISASI"]);
+      rows.push(["No", "Tanggal", "Keterangan Pengeluaran", "Nominal (Rp)"]);
+
+      filteredKasKeluar.forEach((k, i) => {
+        rows.push([i + 1, k.expense_date || "-", k.title || "-", parseInt(k.amount || 0, 10)]);
+      });
+    }
 
     rows.push([]);
-    rows.push(["Total Disetujui Periode Ini", myFilteredVerified]);
+    rows.push(["Total Setoran Saya Disetujui", myFilteredVerified]);
+    rows.push(["Total Pemasukan Organisasi", filteredTotalIn]);
+    rows.push(["Total Pengeluaran Organisasi", filteredTotalOut]);
+    rows.push(["Saldo Bersih Organisasi", filteredSaldoBersih]);
   }
 
   const csvContent =

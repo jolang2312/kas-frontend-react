@@ -1,12 +1,19 @@
 import React, { useState, useRef, useEffect } from "react";
 import InputForm from "./InputForm";
 import TransactionTable from "./TransactionTable";
+import ExpenseSection from "./ExpenseSection";
 import FilterBar from "./FilterBar";
-import { Wallet, History, AlertTriangle } from "lucide-react";
+import MonthlyCashflowSummary from "./MonthlyCashflowSummary";
+import { Wallet, History, AlertTriangle, ArrowUpRight } from "lucide-react";
 import { getLabelPeriode, formatRupiah } from "../utils/formatters";
 
 export default function MemberDashboard({
   transaksi = [],
+  filteredKasKeluar = [],
+  filteredTotalIn = 0,
+  filteredTotalOut = 0,
+  filteredSaldoBersih = 0,
+  loadingData = false,
   myRejectedList = [],
   externalPrefill = null,
   onClearExternalPrefill,
@@ -18,6 +25,8 @@ export default function MemberDashboard({
   setSearchQuery,
   statusFilter,
   setStatusFilter,
+  typeFilter = "all",
+  setTypeFilter,
   onResetFilters,
   onSetBulanIni,
   onRefresh,
@@ -69,7 +78,7 @@ export default function MemberDashboard({
               <div className="font-bold text-rose-200">
                 Ada {myRejectedList.length} pembayaran yang ditolak
               </div>
-              <div className="text-rose-300/90 mt-0.5">
+              <div className="text-rose-300/90 mt-0.5 tabular-nums">
                 Terakhir: Rp {formatRupiah(myRejectedList[0]?.amount)} —{" "}
                 {myRejectedList[0]?.rejection_reason || "Periksa kembali bukti transfer Anda."}
               </div>
@@ -78,7 +87,7 @@ export default function MemberDashboard({
           <button
             type="button"
             onClick={() => handleResubmit(myRejectedList[0])}
-            className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shrink-0 self-start sm:self-auto cursor-pointer"
+            className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white text-xs font-bold shrink-0 self-start sm:self-auto transition duration-150 cursor-pointer"
           >
             Ajukan Ulang
           </button>
@@ -113,7 +122,7 @@ export default function MemberDashboard({
           />
         </div>
 
-        {/* Right Column (7 cols on lg): Riwayat Pembayaran Anggota */}
+        {/* Right Column (7 cols on lg): Filter, Ringkasan Arus Kas & Riwayat */}
         <div className="lg:col-span-7 space-y-4">
           {/* Filter Bar for Member */}
           <FilterBar
@@ -126,41 +135,67 @@ export default function MemberDashboard({
             setSearchQuery={setSearchQuery}
             statusFilter={statusFilter}
             setStatusFilter={setStatusFilter}
+            typeFilter={typeFilter}
+            setTypeFilter={setTypeFilter}
             onReset={onResetFilters}
             onSetBulanIni={onSetBulanIni}
             onExportCSV={onExportCSV}
             onPrintPDF={onPrintPDF}
             onCopySummary={onCopySummary}
             hasActiveFilter={hasActiveFilter}
-            summaryText={`Filter: ${periodeLabel} • ${transaksi.length} transaksi`}
+            summaryText={`Filter: ${periodeLabel} • ${transaksi.length} setoran • ${filteredKasKeluar.length} pengeluaran`}
           />
 
-          {/* Transactions List Card */}
-          <div className="p-4 sm:p-6 rounded-2xl bg-zinc-900/90 border border-zinc-800 shadow-sm">
-            <div className="flex items-center justify-between pb-3 mb-4 border-b border-zinc-800">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-400">
-                  <History className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white tracking-wide">
-                    Riwayat Pembayaran Kas Saya
-                  </h3>
-                  <span className="text-[11px] text-zinc-400">
-                    Menampilkan {transaksi.length} data transaksi
-                  </span>
+          {/* Ringkasan Arus Kas Bulanan / Periode */}
+          <MonthlyCashflowSummary
+            periodeLabel={periodeLabel}
+            totalIn={filteredTotalIn}
+            totalOut={filteredTotalOut}
+            saldoBersih={filteredSaldoBersih}
+            incomeCount={transaksi.length}
+            expenseCount={filteredKasKeluar.length}
+            loading={loadingData}
+          />
+
+          {/* Transactions List Card (Pemasukan Saya) */}
+          {typeFilter !== "expense" && (
+            <div className="p-4 sm:p-6 rounded-2xl bg-zinc-900/90 border border-zinc-800 shadow-sm animate-fade-up">
+              <div className="flex items-center justify-between pb-3 mb-4 border-b border-zinc-800">
+                <div className="flex items-center gap-2">
+                  <div className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+                    <ArrowUpRight className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white tracking-wide flex items-center gap-1.5">
+                      <History className="w-3.5 h-3.5 text-zinc-400" />
+                      <span>Riwayat Setoran Kas Saya</span>
+                    </h3>
+                    <span className="text-[11px] text-zinc-400 font-mono tabular-nums">
+                      Menampilkan {transaksi.length} data transaksi masuk
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <TransactionTable
-              transaksi={transaksi}
-              isAdmin={false}
-              onViewProof={onViewProof}
-              onResubmit={handleResubmit}
-              itemsPerPage={10}
+              <TransactionTable
+                transaksi={transaksi}
+                isAdmin={false}
+                loading={loadingData}
+                onViewProof={onViewProof}
+                onResubmit={handleResubmit}
+                itemsPerPage={10}
+              />
+            </div>
+          )}
+
+          {/* Read-only Org Expenses when viewing Semua or Pengeluaran */}
+          {typeFilter !== "income" && (
+            <ExpenseSection
+              expenses={filteredKasKeluar}
+              dataLoading={loadingData}
+              itemsPerPage={8}
             />
-          </div>
+          )}
         </div>
       </div>
     </div>

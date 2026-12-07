@@ -1,5 +1,6 @@
 import React from "react";
 import FilterBar from "./FilterBar";
+import MonthlyCashflowSummary from "./MonthlyCashflowSummary";
 import TransactionTable from "./TransactionTable";
 import ExpenseSection from "./ExpenseSection";
 import MemberManagement from "./MemberManagement";
@@ -22,6 +23,8 @@ export default function AdminDashboard({
   setSearchQuery,
   statusFilter,
   setStatusFilter,
+  typeFilter = "all",
+  setTypeFilter,
   onResetFilters,
   onSetBulanIni,
   onExportCSV,
@@ -37,9 +40,10 @@ export default function AdminDashboard({
   matrixYear,
   setMatrixYear,
   monthlyStats = [],
-  filteredTotalIn,
-  filteredTotalOut,
-  filteredSaldoBersih,
+  filteredTotalIn = 0,
+  filteredTotalOut = 0,
+  filteredSaldoBersih = 0,
+  loadingData = false,
 
   onApprove,
   onReject,
@@ -65,6 +69,22 @@ export default function AdminDashboard({
       )} • Selisih: Rp ${formatRupiah(filteredSaldoBersih)}`
     : "";
 
+  const handleTypeFilterChange = (nextType) => {
+    setTypeFilter?.(nextType);
+    if (nextType === "income" && activeTab === "pengeluaran") {
+      setActiveTab?.("transaksi");
+    } else if (nextType === "expense" && activeTab === "transaksi") {
+      setActiveTab?.("pengeluaran");
+    } else if (nextType === "all" && (activeTab === "transaksi" || activeTab === "pengeluaran")) {
+      setActiveTab?.("semua");
+    }
+  };
+
+  const showIncomeSection =
+    typeFilter !== "expense" && (activeTab === "transaksi" || activeTab === "semua");
+  const showExpenseSection =
+    typeFilter !== "income" && (activeTab === "pengeluaran" || activeTab === "semua");
+
   return (
     <div className="space-y-5">
       {/* Universal Filter Controller */}
@@ -80,6 +100,8 @@ export default function AdminDashboard({
         setSearchQuery={setSearchQuery}
         statusFilter={statusFilter}
         setStatusFilter={setStatusFilter}
+        typeFilter={typeFilter}
+        setTypeFilter={handleTypeFilterChange}
         onReset={onResetFilters}
         onSetBulanIni={onSetBulanIni}
         onExportCSV={onExportCSV}
@@ -89,25 +111,39 @@ export default function AdminDashboard({
         summaryText={summaryText}
       />
 
+      {/* Ringkasan Arus Kas Bulanan / Periode */}
+      <MonthlyCashflowSummary
+        periodeLabel={periodeLabel}
+        totalIn={filteredTotalIn}
+        totalOut={filteredTotalOut}
+        saldoBersih={filteredSaldoBersih}
+        incomeCount={filteredTransaksi.length}
+        expenseCount={filteredKasKeluar.length}
+        loading={loadingData}
+      />
+
       {/* Navigation Tabs */}
       <div className="flex items-center gap-1.5 p-1 rounded-xl bg-zinc-900/95 border border-zinc-800 overflow-x-auto no-scrollbar">
         <button
           type="button"
-          onClick={() => setActiveTab("transaksi")}
-          className={`flex-1 min-w-[115px] py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+          onClick={() => {
+            setActiveTab("transaksi");
+            if (typeFilter === "expense") setTypeFilter?.("all");
+          }}
+          className={`flex-1 min-w-[115px] py-2 px-3 rounded-lg text-xs font-bold transition duration-150 active:scale-[0.98] flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
             activeTab === "transaksi"
               ? "bg-orange-600 text-white shadow-sm"
               : "text-zinc-400 hover:text-white"
           }`}
         >
           <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Kas Masuk ({filteredTransaksi.length})</span>
+          <span className="tabular-nums">Kas Masuk ({filteredTransaksi.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("matriks")}
-          className={`flex-1 min-w-[125px] py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+          className={`flex-1 min-w-[125px] py-2 px-3 rounded-lg text-xs font-bold transition duration-150 active:scale-[0.98] flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
             activeTab === "matriks"
               ? "bg-amber-600 text-white shadow-sm"
               : "text-zinc-400 hover:text-white"
@@ -119,34 +155,37 @@ export default function AdminDashboard({
 
         <button
           type="button"
-          onClick={() => setActiveTab("pengeluaran")}
-          className={`flex-1 min-w-[110px] py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+          onClick={() => {
+            setActiveTab("pengeluaran");
+            if (typeFilter === "income") setTypeFilter?.("all");
+          }}
+          className={`flex-1 min-w-[110px] py-2 px-3 rounded-lg text-xs font-bold transition duration-150 active:scale-[0.98] flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
             activeTab === "pengeluaran"
               ? "bg-rose-600 text-white shadow-sm"
               : "text-zinc-400 hover:text-white"
           }`}
         >
           <ArrowDownRight className="w-3.5 h-3.5 text-rose-400" />
-          <span>Keluar ({filteredKasKeluar.length})</span>
+          <span className="tabular-nums">Keluar ({filteredKasKeluar.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("anggota")}
-          className={`flex-1 min-w-[110px] py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+          className={`flex-1 min-w-[110px] py-2 px-3 rounded-lg text-xs font-bold transition duration-150 active:scale-[0.98] flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
             activeTab === "anggota"
               ? "bg-cyan-600 text-white shadow-sm"
               : "text-zinc-400 hover:text-white"
           }`}
         >
           <Users className="w-3.5 h-3.5 text-cyan-400" />
-          <span>Anggota ({members.length})</span>
+          <span className="tabular-nums">Anggota ({members.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("analitik")}
-          className={`flex-1 min-w-[100px] py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+          className={`flex-1 min-w-[100px] py-2 px-3 rounded-lg text-xs font-bold transition duration-150 active:scale-[0.98] flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
             activeTab === "analitik"
               ? "bg-indigo-600 text-white shadow-sm"
               : "text-zinc-400 hover:text-white"
@@ -158,8 +197,11 @@ export default function AdminDashboard({
 
         <button
           type="button"
-          onClick={() => setActiveTab("semua")}
-          className={`py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+          onClick={() => {
+            setActiveTab("semua");
+            setTypeFilter?.("all");
+          }}
+          className={`py-2 px-3 rounded-lg text-xs font-bold transition duration-150 active:scale-[0.98] flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
             activeTab === "semua"
               ? "bg-zinc-800 text-white shadow-sm"
               : "text-zinc-400 hover:text-white"
@@ -171,23 +213,23 @@ export default function AdminDashboard({
       </div>
 
       {/* Tab 1: Kas Masuk / Transaksi */}
-      {(activeTab === "transaksi" || activeTab === "semua") && (
-        <div className="p-4 sm:p-6 rounded-2xl bg-zinc-900/90 border border-zinc-800 shadow-sm space-y-4">
+      {showIncomeSection && (
+        <div className="p-4 sm:p-6 rounded-2xl bg-zinc-900/90 border border-zinc-800 shadow-sm space-y-4 animate-fade-up">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-zinc-800">
             <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400">
+              <div className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
                 <ArrowUpRight className="w-4 h-4" />
               </div>
               <div>
                 <h3 className="text-xs sm:text-sm font-bold text-white tracking-wide">
                   Daftar Pembayaran Kas Masuk
                 </h3>
-                <span className="text-[11px] text-zinc-400">
+                <span className="text-[11px] text-zinc-400 font-mono tabular-nums">
                   Total pemasukan disetujui: +Rp {formatRupiah(filteredTotalIn)}
                 </span>
               </div>
             </div>
-            <span className="text-xs font-mono text-zinc-400">
+            <span className="text-xs font-mono tabular-nums text-zinc-400">
               {filteredTransaksi.length} transaksi ditampilkan
             </span>
           </div>
@@ -195,6 +237,7 @@ export default function AdminDashboard({
           <TransactionTable
             transaksi={filteredTransaksi}
             isAdmin={true}
+            loading={loadingData}
             onApprove={onApprove}
             onReject={onReject}
             onBatchApprove={onBatchApprove}
@@ -218,12 +261,13 @@ export default function AdminDashboard({
       )}
 
       {/* Tab 3: Pengeluaran Kas */}
-      {(activeTab === "pengeluaran" || activeTab === "semua") && (
+      {showExpenseSection && (
         <ExpenseSection
           expenses={filteredKasKeluar}
           onAddExpense={onAddExpense}
           onDeleteExpense={onDeleteExpense}
           loading={loadingAction}
+          dataLoading={loadingData}
           itemsPerPage={10}
         />
       )}

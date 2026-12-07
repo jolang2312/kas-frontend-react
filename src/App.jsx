@@ -404,6 +404,7 @@ export default function App() {
       filteredSaldoBersih: kas.filteredSaldoBersih,
       myTransaksiFiltered: kas.myTransaksiFiltered,
       myFilteredVerified: kas.myFilteredVerifiedUser,
+      typeFilter: kas.typeFilter || "all",
       labelPeriode: label,
       tanggalCetak: getTanggalCetak(),
     });
@@ -436,6 +437,8 @@ export default function App() {
     const summary = buildWhatsAppSummary({
       isAdmin: kas.isAdmin,
       user,
+      filteredTransaksi: kas.filteredTransaksiAdmin,
+      filteredKasKeluar: kas.filteredKasKeluarAdmin,
       filteredTotalIn: kas.filteredTotalIn,
       filteredTotalOut: kas.filteredTotalOut,
       filteredSaldoBersih: kas.filteredSaldoBersih,
@@ -443,13 +446,14 @@ export default function App() {
       myFilteredVerified: kas.myFilteredVerifiedUser,
       myTransaksiFiltered: kas.myTransaksiFiltered,
       unpaidMembers: kas.unpaidMembersThisMonth || [],
+      typeFilter: kas.typeFilter || "all",
       labelPeriode: label,
       tanggalCetak: getTanggalCetak(),
     });
 
     try {
       await navigator.clipboard.writeText(summary);
-      showToast("Ringkasan kas disalin! Siap ditempel ke WhatsApp.", "success");
+      showToast("Rekap tersalin, siap tempel di WhatsApp", "success");
     } catch {
       showToast("Gagal menyalin otomatis. Cek izin clipboard browser.", "error");
     }
@@ -649,6 +653,8 @@ export default function App() {
                     setSearchQuery={kas.setSearchQuery}
                     statusFilter={kas.statusFilter}
                     setStatusFilter={kas.setStatusFilter}
+                    typeFilter={kas.typeFilter}
+                    setTypeFilter={kas.setTypeFilter}
                     onResetFilters={kas.resetFilters || (() => {})}
                     onSetBulanIni={handleSetBulanIni}
                     onExportCSV={handleExportCSV}
@@ -666,6 +672,7 @@ export default function App() {
                     filteredTotalIn={kas.filteredTotalIn || 0}
                     filteredTotalOut={kas.filteredTotalOut || 0}
                     filteredSaldoBersih={kas.filteredSaldoBersih || 0}
+                    loadingData={kas.loadingData || false}
                     onApprove={handleVerifikasi}
                     onReject={handleTolak}
                     onBatchApprove={handleBatchApprove}
@@ -694,6 +701,11 @@ export default function App() {
                   <MemberDashboard
                     user={user}
                     transaksi={kas.myTransaksiFiltered || []}
+                    filteredKasKeluar={kas.filteredKasKeluarAdmin || []}
+                    filteredTotalIn={kas.filteredTotalIn || 0}
+                    filteredTotalOut={kas.filteredTotalOut || 0}
+                    filteredSaldoBersih={kas.filteredSaldoBersih || 0}
+                    loadingData={kas.loadingData || false}
                     myRejectedList={kas.myRejectedList || []}
                     externalPrefill={receiptPrefill}
                     onClearExternalPrefill={() => setReceiptPrefill(null)}
@@ -705,6 +717,8 @@ export default function App() {
                     setSearchQuery={kas.setSearchQuery}
                     statusFilter={kas.statusFilter}
                     setStatusFilter={kas.setStatusFilter}
+                    typeFilter={kas.typeFilter}
+                    setTypeFilter={kas.setTypeFilter}
                     onResetFilters={kas.resetFilters || (() => {})}
                     onSetBulanIni={handleSetBulanIni}
                     onRefresh={kas.refreshAllData || (() => {})}
