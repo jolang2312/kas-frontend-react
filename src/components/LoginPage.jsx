@@ -30,7 +30,7 @@ export default function LoginPage({ onLogin, loading = false, error = "" }) {
   };
 
   return (
-    <div className="relative min-h-screen flex flex-col items-center justify-center px-4 py-8 sm:py-12 z-10">
+    <div className="relative min-h-screen flex flex-col items-center justify-center px-4 pt-[calc(2rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))] sm:py-12 z-10">
       <div className="max-w-4xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         {/* Left Column: Branding */}
         <div className="lg:col-span-6 space-y-4 text-center lg:text-left">

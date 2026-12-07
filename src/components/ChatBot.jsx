@@ -628,7 +628,7 @@ export default function ChatBot({
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label={open ? "Tutup chat Mas Yud" : "Buka chat Mas Yud"}
-        className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-[60] h-13 px-4 py-3 rounded-full bg-gradient-to-r from-orange-600 to-amber-500 hover:from-orange-500 hover:to-amber-400 text-white shadow-2xl shadow-orange-950/50 flex items-center gap-2 transition-transform active:scale-95 cursor-pointer border border-orange-400/40"
+        className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 sm:bottom-5 sm:right-5 z-[60] h-13 px-4 py-3 rounded-full bg-gradient-to-r from-orange-600 to-amber-500 hover:from-orange-500 hover:to-amber-400 text-white shadow-2xl shadow-orange-950/50 flex items-center gap-2 transition-transform active:scale-95 cursor-pointer border border-orange-400/40"
       >
         {open ? (
           <X className="w-5 h-5" />
