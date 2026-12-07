@@ -24,6 +24,8 @@ function TransactionTable({
   transaksi = [],
   isAdmin = false,
   loading = false,
+  hasActiveFilter = false,
+  onResetFilters,
   onApprove,
   onReject,
   onBatchApprove,
@@ -93,16 +95,32 @@ function TransactionTable({
 
   if (transaksi.length === 0) {
     return (
-      <div className="py-12 px-4 text-center">
-        <div className="w-12 h-12 rounded-2xl bg-zinc-950 border border-zinc-800 text-zinc-500 flex items-center justify-center mx-auto mb-3">
+      <div className="py-12 px-4 text-center space-y-3">
+        <div className="w-12 h-12 rounded-2xl bg-zinc-950 border border-zinc-800 text-zinc-500 flex items-center justify-center mx-auto">
           <Clock className="w-6 h-6" />
         </div>
-        <p className="text-sm font-semibold text-zinc-300">
-          Belum ada catatan transaksi
-        </p>
-        <p className="text-xs text-zinc-500 mt-1">
-          Data transaksi yang sesuai dengan filter akan muncul di sini.
-        </p>
+        <div>
+          <p className="text-sm font-semibold text-zinc-200">
+            {hasActiveFilter
+              ? "Tidak ada transaksi yang sesuai filter"
+              : "Belum ada catatan transaksi"}
+          </p>
+          <p className="text-xs text-zinc-500 mt-1">
+            {hasActiveFilter
+              ? "Coba ubah kata kunci pencarian, periode bulan, atau reset semua filter."
+              : "Data transaksi yang tercatat akan muncul di sini."}
+          </p>
+        </div>
+        {hasActiveFilter && onResetFilters && (
+          <button
+            type="button"
+            onClick={onResetFilters}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 active:scale-[0.98] text-white text-xs font-bold transition duration-150 shadow-sm cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Filter</span>
+          </button>
+        )}
       </div>
     );
   }

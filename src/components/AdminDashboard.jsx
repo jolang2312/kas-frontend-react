@@ -238,6 +238,8 @@ export default function AdminDashboard({
             transaksi={filteredTransaksi}
             isAdmin={true}
             loading={loadingData}
+            hasActiveFilter={hasActiveFilter}
+            onResetFilters={onResetFilters}
             onApprove={onApprove}
             onReject={onReject}
             onBatchApprove={onBatchApprove}
@@ -268,6 +270,8 @@ export default function AdminDashboard({
           onDeleteExpense={onDeleteExpense}
           loading={loadingAction}
           dataLoading={loadingData}
+          hasActiveFilter={hasActiveFilter}
+          onResetFilters={onResetFilters}
           itemsPerPage={10}
         />
       )}

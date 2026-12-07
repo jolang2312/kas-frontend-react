@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Trash2,
+  RotateCcw,
 } from "lucide-react";
 import { formatRupiah } from "../utils/formatters";
 
@@ -16,6 +17,8 @@ function ExpenseSection({
   onDeleteExpense,
   loading = false,
   dataLoading = false,
+  hasActiveFilter = false,
+  onResetFilters,
   itemsPerPage = 10,
 }) {
   const [title, setTitle] = useState("");
@@ -217,8 +220,22 @@ function ExpenseSection({
           ))}
         </div>
       ) : expenses.length === 0 ? (
-        <div className="py-8 text-center text-xs text-zinc-500">
-          Belum ada data pengeluaran kas pada periode ini.
+        <div className="py-10 px-4 text-center space-y-2.5">
+          <p className="text-xs font-semibold text-zinc-300">
+            {hasActiveFilter
+              ? "Tidak ada pengeluaran yang cocok dengan filter"
+              : "Belum ada data pengeluaran kas pada periode ini."}
+          </p>
+          {hasActiveFilter && onResetFilters && (
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 active:scale-[0.98] text-rose-300 border border-rose-500/35 text-xs font-bold transition duration-150 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Filter</span>
+            </button>
+          )}
         </div>
       ) : (
         <>

@@ -274,13 +274,13 @@ export default function FilterBar({
               { id: "all", label: "Semua", activeClass: "bg-zinc-100 text-zinc-950 shadow-sm" },
               {
                 id: "income",
-                label: "Pemasukan",
+                label: "Masuk",
                 icon: ArrowUpRight,
                 activeClass: "bg-emerald-600 text-white shadow-sm",
               },
               {
                 id: "expense",
-                label: "Pengeluaran",
+                label: "Keluar",
                 icon: ArrowDownRight,
                 activeClass: "bg-rose-600 text-white shadow-sm",
               },

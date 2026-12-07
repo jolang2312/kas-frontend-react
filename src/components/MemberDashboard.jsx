@@ -181,6 +181,8 @@ export default function MemberDashboard({
                 transaksi={transaksi}
                 isAdmin={false}
                 loading={loadingData}
+                hasActiveFilter={hasActiveFilter}
+                onResetFilters={onResetFilters}
                 onViewProof={onViewProof}
                 onResubmit={handleResubmit}
                 itemsPerPage={10}
@@ -193,6 +195,8 @@ export default function MemberDashboard({
             <ExpenseSection
               expenses={filteredKasKeluar}
               dataLoading={loadingData}
+              hasActiveFilter={hasActiveFilter}
+              onResetFilters={onResetFilters}
               itemsPerPage={8}
             />
           )}
