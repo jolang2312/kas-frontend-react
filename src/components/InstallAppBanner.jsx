@@ -161,9 +161,7 @@ export default function InstallAppBanner({ hasFloatingChat = false, onInstalled 
     : isIOSOtherBrowser
       ? copiedUrl
         ? "Link tersalin! Buka Safari lalu tempel link ini."
-        : iosInfo.isInApp
-          ? "Salin link & buka di Safari (bukan browser dalam app)"
-          : "iPhone mewajibkan Safari untuk install ke Layar Utama"
+        : "Buka di Safari untuk menginstal aplikasi"
       : "Akses layar penuh lebih cepat dari layar utama HP";
 
   return (
@@ -225,7 +223,7 @@ export default function InstallAppBanner({ hasFloatingChat = false, onInstalled 
                   className="px-3 py-2 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 active:scale-[0.98] text-white font-bold text-xs transition shadow-md shadow-orange-950/50 flex items-center gap-1.5 cursor-pointer"
                 >
                   {copiedUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedUrl ? "Tersalin!" : "Salin Link"}</span>
+                  <span>{copiedUrl ? "Link tersalin" : "Salin Link"}</span>
                 </button>
               )}
 

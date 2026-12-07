@@ -133,7 +133,15 @@ textarea {
   }
 }
 
-/* Touch target optimizations for mobile */
+/* Touch target & anti-auto-zoom optimizations for mobile (iOS Safari zooms inputs < 16px) */
+@media (max-width: 768px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 @media (max-width: 640px) {
   button, input, select {
     min-height: 38px;
