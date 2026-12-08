@@ -283,18 +283,22 @@ export default function ChatBot({
     }
   };
 
-  const handleApplyReceipt = (receiptData) => {
-    if (!onPrefillReceipt || !receiptData) return;
-    onPrefillReceipt({
-      key: `masyud-${Date.now()}`,
-      source: "mas-yud",
-      amount: parseInt(receiptData.amount, 10) || 20000,
-      date: receiptData.date || new Date().toISOString().split("T")[0],
-      keterangan: receiptData.sender ? `Transfer ${receiptData.sender}` : "",
-      payment_method: receiptData.method || "DANA",
-    });
-    setOpen(false);
-  };
+  const handleApplyReceipt = useCallback(
+    (receiptData) => {
+      if (!onPrefillReceipt || !receiptData) return;
+      const now = new Date();
+      onPrefillReceipt({
+        key: `masyud-${now.getTime()}`,
+        source: "mas-yud",
+        amount: parseInt(receiptData.amount, 10) || 20000,
+        date: receiptData.date || now.toISOString().split("T")[0],
+        keterangan: receiptData.sender ? `Transfer ${receiptData.sender}` : "",
+        payment_method: receiptData.method || "DANA",
+      });
+      setOpen(false);
+    },
+    [onPrefillReceipt]
+  );
 
   const handleImageChange = async (e) => {
     const file = e.target.files?.[0];

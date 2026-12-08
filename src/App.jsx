@@ -386,8 +386,8 @@ export default function App() {
   const handleSaveEditAnggota = async (userId, payload) => {
     try {
       let { error } = await supabase.from("users").update(payload).eq("id", userId);
-      if (error && /avatar_url|division/i.test(String(error.message || ""))) {
-        const { avatar_url: _a, division: _d, ...fallbackPayload } = payload;
+      if (error && /avatar_url|division|phone/i.test(String(error.message || ""))) {
+        const { avatar_url: _a, division: _d, phone: _p, ...fallbackPayload } = payload;
         const fb = await supabase.from("users").update(fallbackPayload).eq("id", userId);
         error = fb.error;
       }

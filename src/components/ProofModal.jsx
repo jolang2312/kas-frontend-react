@@ -14,31 +14,48 @@ export default function ProofModal({ proof, onClose }) {
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
-    if (!proof) {
+    let cancelled = false;
+    const clear = () => {
+      if (cancelled) return;
       setImageSrc("");
       setErrorMsg("");
       setLoading(false);
-      return;
+    };
+
+    if (!proof) {
+      Promise.resolve().then(clear);
+      return () => {
+        cancelled = true;
+      };
     }
 
     // String passed directly
     if (typeof proof === "string") {
-      setImageSrc(proof);
-      setErrorMsg("");
-      setLoading(false);
-      return;
+      Promise.resolve().then(() => {
+        if (cancelled) return;
+        setImageSrc(proof);
+        setErrorMsg("");
+        setLoading(false);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
 
     // Transaction object with pre-attached URL/image
     if (proof.description && (proof.description.startsWith("http") || proof.description.startsWith("data:image"))) {
-      setImageSrc(proof.description);
-      setErrorMsg("");
-      setLoading(false);
-      return;
+      Promise.resolve().then(() => {
+        if (cancelled) return;
+        setImageSrc(proof.description);
+        setErrorMsg("");
+        setLoading(false);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
 
     // Lazy-load description column by ID so initial list stays ultra-fast
-    let cancelled = false;
     const loadProof = async () => {
       setLoading(true);
       setErrorMsg("");

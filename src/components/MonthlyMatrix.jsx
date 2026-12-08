@@ -3,6 +3,8 @@ import { CalendarDays, MessageCircle, CheckCircle2, AlertCircle } from "lucide-r
 import { formatRupiah, formatWaPhone, MONTHLY_KAS_TARGET } from "../utils/formatters";
 
 const MONTH_HEADERS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const CURRENT_YEAR = new Date().getFullYear();
+const YEAR_OPTIONS = [CURRENT_YEAR - 1, CURRENT_YEAR, CURRENT_YEAR + 1];
 
 /**
  * Matriks Iuran 12 Bulan (Jan–Des) + Tombol Tagih via WA (auto-format 08 -> 628)
@@ -17,8 +19,7 @@ function MonthlyMatrix({
   const [phonePromptMember, setPhonePromptMember] = useState(null);
   const [phoneInput, setPhoneInput] = useState("");
 
-  const currentYear = new Date().getFullYear();
-  const yearOptions = [currentYear - 1, currentYear, currentYear + 1];
+  const yearOptions = YEAR_OPTIONS;
 
   const openWhatsAppReminder = (row, overridePhone) => {
     const rawPhone = overridePhone ?? row.member.phone;

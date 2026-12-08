@@ -58,28 +58,35 @@ function MemberManagement({
   const [previewMember, setPreviewMember] = useState(null);
   const [weeklyDuesMap, setWeeklyDuesMap] = useState({});
 
+  const safeRate = Number(weeklyRate) > 0 ? Math.max(1000, Number(weeklyRate)) : 20000;
+
   // Hitung rincian minggu terbayar & tunggakan per anggota secara akurat (termasuk Historical Rate Lock)
   useEffect(() => {
     let cancelled = false;
+    const safeMembers = Array.isArray(members) ? members : [];
+    const safeTx = Array.isArray(transaksi) ? transaksi : [];
+
     const computeAll = async () => {
       const nextMap = {};
-      for (const m of members) {
-        const mName = String(m.name || "").trim().toLowerCase();
+      for (const m of safeMembers) {
+        if (!m) continue;
+        const mName = String(m?.name || "").trim().toLowerCase();
         let paid = 0;
         let lockedWeeks = 0;
         let unlockedAmount = 0;
 
-        transaksi.forEach((tx) => {
-          const st = String(tx.status || "").toLowerCase();
+        safeTx.forEach((tx) => {
+          if (!tx) return;
+          const st = String(tx?.status || "").toLowerCase();
           if (st !== "settlement" && st !== "lunas") return;
-          const rawPayer = String(tx.payer_name || tx.keterangan || "").toLowerCase();
+          const rawPayer = String(tx?.payer_name || tx?.keterangan || "").toLowerCase();
           const cleanPayer = rawPayer.split("-")[0].trim();
           if (cleanPayer && mName && (cleanPayer.includes(mName) || mName.includes(cleanPayer))) {
-            const amt = Math.max(0, parseInt(tx.amount || tx.jumlah || 0, 10) || 0);
+            const amt = Math.max(0, parseInt(tx?.amount ?? tx?.jumlah ?? 0, 10) || 0);
             paid += amt;
-            if (tx.weeks_covered != null) {
-              const wc = Number(tx.weeks_covered) || 0;
-              const ar = Math.max(1000, Number(tx.applied_rate) || weeklyRate);
+            if (tx?.weeks_covered != null) {
+              const wc = Math.max(0, Number(tx.weeks_covered) || 0);
+              const ar = Number(tx?.applied_rate) > 0 ? Math.max(1000, Number(tx.applied_rate)) : safeRate;
               lockedWeeks += wc;
               unlockedAmount += Math.max(0, amt - wc * ar);
             } else {
@@ -92,7 +99,7 @@ function MemberManagement({
           totalPaid: paid,
           lockedWeeks,
           unlockedAmount,
-          weeklyRate,
+          weeklyRate: safeRate,
           elapsedWeeks,
         });
         nextMap[m.id] = dues;
@@ -103,12 +110,15 @@ function MemberManagement({
     return () => {
       cancelled = true;
     };
-  }, [members, transaksi, weeklyRate, elapsedWeeks]);
+  }, [members, transaksi, safeRate, elapsedWeeks]);
 
   const enrichedMembers = useMemo(() => {
-    const statsMap = new Map(memberStats.map((s) => [s.id, s]));
+    const safeMembers = Array.isArray(members) ? members : [];
+    const safeStats = Array.isArray(memberStats) ? memberStats : [];
+    const statsMap = new Map(safeStats.filter(Boolean).map((s) => [s.id, s]));
     const q = memberSearch.toLowerCase().trim();
-    return members
+    return safeMembers
+      .filter(Boolean)
       .map((m) => {
         const stat = statsMap.get(m.id) || {
           totalPaid: 0,
@@ -116,8 +126,8 @@ function MemberManagement({
           pendingThisMonth: false,
         };
         const dues = weeklyDuesMap[m.id] || {
-          weeks_covered: Math.floor((stat.totalPaid || 0) / Math.max(1000, weeklyRate)),
-          remainder_amount: (stat.totalPaid || 0) % Math.max(1000, weeklyRate),
+          weeks_covered: Math.floor((stat.totalPaid || 0) / safeRate),
+          remainder_amount: (stat.totalPaid || 0) % safeRate,
           arrears_weeks: 0,
           arrears_amount: 0,
           advance_weeks: 0,
@@ -138,7 +148,7 @@ function MemberManagement({
           (m.phone || "").toLowerCase().includes(q) ||
           (m.division || "").toLowerCase().includes(q)
       );
-  }, [members, memberStats, weeklyDuesMap, memberSearch, weeklyRate]);
+  }, [members, memberStats, weeklyDuesMap, memberSearch, safeRate]);
 
   const lunasCount = useMemo(
     () => enrichedMembers.filter((m) => m.arrears_weeks === 0).length,
@@ -354,7 +364,7 @@ function MemberManagement({
                   />
                 </label>
                 <span className="text-[11px] text-zinc-400">
-                  Otomatis crop & kompresi via Rust WASM (&lt; 100 KB)
+                  Otomatis crop & kompresi (&lt; 100 KB)
                 </span>
               </div>
               <input

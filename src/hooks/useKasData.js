@@ -174,23 +174,23 @@ export function useKasData(user) {
   // Initial load when user changes
   useEffect(() => {
     let cancelled = false;
-    if (user?.id) {
-      Promise.all([
-        fetchTransaksi(),
-        fetchKasKeluar(),
-        isAdmin ? fetchAnggota() : Promise.resolve(),
-      ]).finally(() => {
-        if (!cancelled) setLoadedUserId(user.id);
-      });
-    } else {
-      Promise.resolve().then(() => {
-        if (cancelled) return;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (user?.id) {
+        Promise.all([
+          fetchTransaksi(),
+          fetchKasKeluar(),
+          isAdmin ? fetchAnggota() : Promise.resolve(),
+        ]).finally(() => {
+          if (!cancelled) setLoadedUserId(user.id);
+        });
+      } else {
         setTransaksi([]);
         setKasKeluar([]);
         setAnggotaList([]);
         setLoadedUserId(null);
-      });
-    }
+      }
+    });
     return () => {
       cancelled = true;
     };

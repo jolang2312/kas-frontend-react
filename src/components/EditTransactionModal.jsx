@@ -68,7 +68,7 @@ export default function EditTransactionModal({ transaction, onSave, onClose, loa
               </label>
               <input
                 type="number"
-                min="10000"
+                min="5000"
                 step="1000"
                 required
                 value={amount}

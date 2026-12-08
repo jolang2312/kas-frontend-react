@@ -26,7 +26,7 @@ export default function InputForm({
   prefillData,
   onClearPrefill,
 }) {
-  const safeRate = Math.max(1000, parseInt(weeklyRate, 10) || 20000);
+  const safeRate = Number(weeklyRate) > 0 ? Math.max(1000, parseInt(weeklyRate, 10) || 20000) : 20000;
   const [nominal, setNominal] = useState(() =>
     prefillData?.amount ? String(prefillData.amount) : String(safeRate)
   );
@@ -117,8 +117,13 @@ export default function InputForm({
     setErrorMsg("");
 
     try {
-      const savedUser = JSON.parse(sessionStorage.getItem("user") || "{}");
-      const currentUserName = savedUser.name || "Anggota";
+      let savedUser = {};
+      try {
+        savedUser = JSON.parse(sessionStorage.getItem("user") || "{}") || {};
+      } catch {
+        savedUser = {};
+      }
+      const currentUserName = savedUser?.name || "Anggota";
       const numericAmount = parseInt(nominal, 10) || 0;
 
       if (numericAmount <= 0) throw new Error("Nominal tidak valid.");
