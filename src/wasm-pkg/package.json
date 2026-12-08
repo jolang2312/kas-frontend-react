@@ -1,0 +1,18 @@
+{
+  "name": "kas-rust-engine",
+  "type": "module",
+  "description": "WebAssembly engine for Southern Kas: photo compression, SHA-256 PDF receipts, QR SVG, kas analytics, weekly dues, signed backups, and PIN hashing.",
+  "version": "0.1.0",
+  "files": [
+    "kas_rust_engine_bg.wasm",
+    "kas_rust_engine.js",
+    "kas_rust_engine_bg.js",
+    "kas_rust_engine.d.ts"
+  ],
+  "main": "kas_rust_engine.js",
+  "types": "kas_rust_engine.d.ts",
+  "sideEffects": [
+    "./kas_rust_engine.js",
+    "./snippets/*"
+  ]
+}

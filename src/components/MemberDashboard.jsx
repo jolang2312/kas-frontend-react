@@ -4,15 +4,21 @@ import TransactionTable from "./TransactionTable";
 import ExpenseSection from "./ExpenseSection";
 import FilterBar from "./FilterBar";
 import MonthlyCashflowSummary from "./MonthlyCashflowSummary";
+import KasAuditCard from "./KasAuditCard";
 import { Wallet, History, AlertTriangle, ArrowUpRight } from "lucide-react";
 import { getLabelPeriode, formatRupiah } from "../utils/formatters";
 
 export default function MemberDashboard({
+  user,
   transaksi = [],
+  allTransaksi = [],
+  allKasKeluar = [],
   filteredKasKeluar = [],
   filteredTotalIn = 0,
   filteredTotalOut = 0,
   filteredSaldoBersih = 0,
+  weeklyRate = 20000,
+  elapsedWeeks = 4,
   loadingData = false,
   myRejectedList = [],
   externalPrefill = null,
@@ -31,6 +37,7 @@ export default function MemberDashboard({
   onSetBulanIni,
   onRefresh,
   onViewProof,
+  onViewReceipt,
   onExportCSV,
   onPrintPDF,
   onCopySummary,
@@ -115,6 +122,7 @@ export default function MemberDashboard({
           </div>
           <InputForm
             key={activePrefill ? activePrefill.key : "default"}
+            weeklyRate={weeklyRate}
             onSuccess={onRefresh}
             onShowToast={onShowToast}
             prefillData={activePrefill}
@@ -157,6 +165,23 @@ export default function MemberDashboard({
             loading={loadingData}
           />
 
+          {/* Audit Kas & Unduh PDF SHA-256 / Cek Kode Kwitansi */}
+          <KasAuditCard
+            isAdmin={false}
+            user={user}
+            transaksi={allTransaksi}
+            filteredTransaksi={transaksi}
+            filteredKasKeluar={filteredKasKeluar}
+            kasKeluar={allKasKeluar}
+            weeklyRate={weeklyRate}
+            elapsedWeeks={elapsedWeeks}
+            periodeLabel={periodeLabel}
+            filteredTotalIn={filteredTotalIn}
+            filteredTotalOut={filteredTotalOut}
+            filteredSaldoBersih={filteredSaldoBersih}
+            onShowToast={onShowToast}
+          />
+
           {/* Transactions List Card (Pemasukan Saya) */}
           {typeFilter !== "expense" && (
             <div className="p-4 sm:p-6 rounded-2xl bg-zinc-900/90 border border-zinc-800 shadow-sm animate-fade-up">
@@ -184,6 +209,7 @@ export default function MemberDashboard({
                 hasActiveFilter={hasActiveFilter}
                 onResetFilters={onResetFilters}
                 onViewProof={onViewProof}
+                onViewReceipt={onViewReceipt}
                 onResubmit={handleResubmit}
                 itemsPerPage={10}
               />
@@ -194,6 +220,7 @@ export default function MemberDashboard({
           {typeFilter !== "income" && (
             <ExpenseSection
               expenses={filteredKasKeluar}
+              onShowToast={onShowToast}
               dataLoading={loadingData}
               hasActiveFilter={hasActiveFilter}
               onResetFilters={onResetFilters}

@@ -1,10 +1,12 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import wasm from 'vite-plugin-wasm';
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    wasm(),
     react(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -54,6 +56,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
@@ -65,7 +68,7 @@ export default defineConfig({
           /^\/registerSW\.js$/,
           /^\/workbox-.*\.js$/,
         ],
-        globPatterns: ['**/*.{js,css,html,svg,jpeg,jpg,png,ico,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,jpeg,jpg,png,ico,woff2,wasm}'],
         runtimeCaching: [
           {
             urlPattern: /^https?:\/\/[^/]+\/api(\/|$)/i,
@@ -103,7 +106,7 @@ export default defineConfig({
     }),
   ],
   build: {
-    target: 'es2020',
+    target: 'es2022',
     cssCodeSplit: true,
     rollupOptions: {
       output: {

@@ -6,9 +6,19 @@
 -- 1. Aktifkan ekstensi pgcrypto untuk bcrypt password hashing
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- 2. Tambahkan kolom phone (WhatsApp) pada tabel users jika belum ada
+-- 2. Tambahkan kolom tambahan (phone, avatar_url, division) pada tabel users jika belum ada
 ALTER TABLE public.users
-  ADD COLUMN IF NOT EXISTS phone TEXT;
+  ADD COLUMN IF NOT EXISTS phone TEXT,
+  ADD COLUMN IF NOT EXISTS avatar_url TEXT,
+  ADD COLUMN IF NOT EXISTS division TEXT;
+
+-- 2b. Tambahkan kolom Historical Rate Lock pada transactions & lampiran nota pada expenses
+ALTER TABLE public.transactions
+  ADD COLUMN IF NOT EXISTS weeks_covered INTEGER,
+  ADD COLUMN IF NOT EXISTS applied_rate INTEGER;
+
+ALTER TABLE public.expenses
+  ADD COLUMN IF NOT EXISTS receipt_url TEXT;
 
 -- 3. Hash password plaintext eksisting secara aman (idempotent)
 UPDATE public.users
@@ -129,9 +139,9 @@ GRANT EXECUTE ON FUNCTION public.update_user_profile_rpc(TEXT, TEXT, TEXT) TO an
 
 -- 7. Batasi akses kolom password agar tidak bisa di-SELECT dari client anon
 REVOKE SELECT ON public.users FROM anon, authenticated;
-GRANT SELECT (id, name, email, role, phone) ON public.users TO anon, authenticated;
-GRANT INSERT (name, email, password, role, phone) ON public.users TO anon, authenticated;
-GRANT UPDATE (name, email, password, role, phone) ON public.users TO anon, authenticated;
+GRANT SELECT (id, name, email, role, phone, avatar_url, division) ON public.users TO anon, authenticated;
+GRANT INSERT (name, email, password, role, phone, avatar_url, division) ON public.users TO anon, authenticated;
+GRANT UPDATE (name, email, password, role, phone, avatar_url, division) ON public.users TO anon, authenticated;
 GRANT DELETE ON public.users TO anon, authenticated;
 
 -- 8. Aktifkan Row Level Security (RLS) di semua tabel utama
@@ -170,13 +180,13 @@ CREATE POLICY "transactions_select_policy" ON public.transactions
 DROP POLICY IF EXISTS "transactions_insert_policy" ON public.transactions;
 CREATE POLICY "transactions_insert_policy" ON public.transactions
   FOR INSERT TO anon, authenticated
-  WITH CHECK (amount >= 10000);
+  WITH CHECK (amount >= 5000);
 
 DROP POLICY IF EXISTS "transactions_update_policy" ON public.transactions;
 CREATE POLICY "transactions_update_policy" ON public.transactions
   FOR UPDATE TO anon, authenticated
   USING (true)
-  WITH CHECK (amount >= 10000);
+  WITH CHECK (amount >= 5000);
 
 DROP POLICY IF EXISTS "transactions_delete_policy" ON public.transactions;
 CREATE POLICY "transactions_delete_policy" ON public.transactions

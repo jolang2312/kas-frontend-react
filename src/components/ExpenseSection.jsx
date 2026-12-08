@@ -1,4 +1,4 @@
-import React, { useState, memo } from "react";
+import React, { useState, useEffect, memo } from "react";
 import {
   ArrowDownRight,
   Plus,
@@ -6,15 +6,22 @@ import {
   ChevronRight,
   Trash2,
   RotateCcw,
+  Receipt,
+  Camera,
+  X,
 } from "lucide-react";
+import { supabase } from "../supabaseClient";
 import { formatRupiah } from "../utils/formatters";
+import { compressReceiptPhoto } from "../utils/rustEngine";
 
 const QUICK_AMOUNTS = [5000, 10000, 20000, 50000, 100000];
+const RECEIPTS_BUCKET = "receipts";
 
 function ExpenseSection({
   expenses = [],
   onAddExpense,
   onDeleteExpense,
+  onShowToast,
   loading = false,
   dataLoading = false,
   hasActiveFilter = false,
@@ -24,26 +31,93 @@ function ExpenseSection({
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState("");
+  const [receiptUrl, setReceiptUrl] = useState("");
+  const [uploadingNote, setUploadingNote] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [showAddForm, setShowAddForm] = useState(false);
   const [chipMode, setChipMode] = useState("set");
+  const [previewNote, setPreviewNote] = useState(null);
+
+  useEffect(() => {
+    if (!previewNote) return undefined;
+    const handleEsc = (e) => {
+      if (e.key === "Escape") setPreviewNote(null);
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [previewNote]);
 
   const totalPages = Math.ceil(expenses.length / itemsPerPage) || 1;
   const safePage = Math.min(currentPage, totalPages);
 
+  const handleUploadNote = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      onShowToast?.("Lampiran nota harus berupa gambar (JPG, PNG, WEBP).", "error");
+      return;
+    }
+
+    setUploadingNote(true);
+    try {
+      // Kompresi via Rust WASM: maksimal 800px, quality 80 agar teks struk tajam & < 150 KB
+      const compressed = await compressReceiptPhoto(file, 800, 80);
+      const origKb = Math.max(1, Math.round(compressed.originalSize / 1024));
+      const newKb = Math.max(1, Math.round(compressed.compressedSize / 1024));
+
+      const txDate = date || new Date().toISOString().split("T")[0];
+      const storagePath = `expense-notes/${txDate}/${Date.now()}-nota.jpg`;
+
+      const { error: uploadError } = await supabase.storage
+        .from(RECEIPTS_BUCKET)
+        .upload(storagePath, compressed.blob, {
+          contentType: "image/jpeg",
+          cacheControl: "3600",
+          upsert: false,
+        });
+
+      if (uploadError) throw uploadError;
+
+      const { data: publicData } = supabase.storage
+        .from(RECEIPTS_BUCKET)
+        .getPublicUrl(storagePath);
+
+      setReceiptUrl(publicData?.publicUrl || "");
+      onShowToast?.(
+        `Nota dikompresi (${origKb} KB → ${newKb} KB) & diunggah ke Storage!`,
+        "success"
+      );
+    } catch (err) {
+      onShowToast?.("Gagal mengunggah foto nota: " + (err.message || err), "error");
+    } finally {
+      setUploadingNote(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!title.trim() || !amount || !onAddExpense) return;
-    const ok = await onAddExpense({
-      title: title.trim(),
-      amount: parseInt(amount, 10) || 0,
-      expense_date: date || new Date().toISOString().split("T")[0],
-    });
-    if (ok) {
-      setTitle("");
-      setAmount("");
-      setDate("");
-      setShowAddForm(false);
+    if (!title.trim() || !amount || !onAddExpense || submitting || uploadingNote) return;
+    setSubmitting(true);
+    try {
+      const payload = {
+        title: title.trim(),
+        amount: parseInt(amount, 10) || 0,
+        expense_date: date || new Date().toISOString().split("T")[0],
+      };
+      if (receiptUrl) payload.receipt_url = receiptUrl;
+
+      const ok = await onAddExpense(payload);
+      if (ok) {
+        setTitle("");
+        setAmount("");
+        setDate("");
+        setReceiptUrl("");
+        setShowAddForm(false);
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -54,6 +128,55 @@ function ExpenseSection({
 
   return (
     <div className="p-4 sm:p-5 rounded-2xl bg-zinc-900/90 border border-zinc-800 shadow-sm space-y-4 transition-tactile">
+      {/* Lightbox Modal Pratinjau Foto Nota Pengeluaran */}
+      {previewNote && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Nota ${previewNote.title}`}
+          onClick={() => setPreviewNote(null)}
+          className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] animate-fade-up"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-zinc-900 border border-zinc-700/80 shadow-2xl overflow-hidden"
+          >
+            <div className="h-[2px] bg-gradient-to-r from-transparent via-rose-500 to-transparent" />
+            <div className="p-4 flex items-center justify-between border-b border-zinc-800">
+              <div className="min-w-0">
+                <span className="text-[10px] font-mono uppercase text-rose-400 block">
+                  NOTA PENGELUARAN KAS
+                </span>
+                <h4 className="text-sm font-bold text-white truncate">{previewNote.title}</h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewNote(null)}
+                aria-label="Tutup pratinjau nota"
+                className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3">
+              <div className="rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden max-h-[65vh] flex items-center justify-center">
+                <img
+                  src={previewNote.receipt_url}
+                  alt={`Nota ${previewNote.title}`}
+                  className="max-w-full max-h-[62vh] object-contain"
+                />
+              </div>
+              <div className="flex items-center justify-between text-xs font-mono tabular-nums">
+                <span className="text-zinc-400">{previewNote.expense_date || "-"}</span>
+                <span className="font-bold text-rose-400">
+                  -Rp {formatRupiah(previewNote.amount)}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-800">
         <div className="flex items-center gap-2">
@@ -184,21 +307,58 @@ function ExpenseSection({
               />
             </div>
           </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setShowAddForm(false)}
-              className="px-3 py-1.5 rounded-xl bg-zinc-800 text-zinc-400 hover:text-white active:scale-[0.98] text-xs font-medium transition duration-150 cursor-pointer"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white text-xs font-bold transition duration-150 shadow-sm disabled:opacity-50 cursor-pointer"
-            >
-              Simpan Pengeluaran
-            </button>
+
+          {/* Optional Expense Receipt Photo Upload */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-zinc-800/80">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <label className="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer transition">
+                <Camera className="w-3.5 h-3.5 text-rose-400" />
+                <span>{uploadingNote ? "Mengompresi Nota..." : "Lampirkan Foto Nota (Opsional)"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingNote}
+                  onChange={handleUploadNote}
+                  className="hidden"
+                />
+              </label>
+              {receiptUrl && (
+                <div className="flex items-center gap-2 text-[11px] text-emerald-400 font-medium">
+                  <span>✓ Nota siap dilampirkan</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreviewNote({
+                        title: title || "Pratinjau Nota",
+                        receipt_url: receiptUrl,
+                        expense_date: date || "-",
+                        amount: parseInt(amount, 10) || 0,
+                      })
+                    }
+                    className="underline text-orange-400 cursor-pointer"
+                  >
+                    Lihat
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={() => setShowAddForm(false)}
+                className="px-3 py-1.5 rounded-xl bg-zinc-800 text-zinc-400 hover:text-white active:scale-[0.98] text-xs font-medium transition duration-150 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={loading || submitting || uploadingNote}
+                className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white text-xs font-bold transition duration-150 shadow-sm disabled:opacity-50 cursor-pointer"
+              >
+                {submitting ? "Menyimpan..." : "Simpan Pengeluaran"}
+              </button>
+            </div>
           </div>
         </form>
       )}
@@ -248,7 +408,7 @@ function ExpenseSection({
                   <th className="py-2.5 px-3">Tipe</th>
                   <th className="py-2.5 px-3">Keterangan Pengeluaran</th>
                   <th className="py-2.5 px-3 text-right">Nominal Keluar</th>
-                  {onDeleteExpense && <th className="py-2.5 px-3 text-right">Aksi</th>}
+                  <th className="py-2.5 px-3 text-right">Nota / Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/60 text-xs">
@@ -272,18 +432,31 @@ function ExpenseSection({
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-rose-400 whitespace-nowrap">
                       -Rp {formatRupiah(k.amount)}
                     </td>
-                    {onDeleteExpense && (
-                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => onDeleteExpense(k.id, k.title)}
-                          className="p-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600 active:scale-[0.98] text-rose-300 hover:text-white transition duration-150 cursor-pointer"
-                          title="Hapus Pengeluaran"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    )}
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {k.receipt_url && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewNote(k)}
+                            className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-[11px] font-semibold inline-flex items-center gap-1 active:scale-[0.98] transition cursor-pointer"
+                            title="Lihat Nota Belanja"
+                          >
+                            <Receipt className="w-3 h-3 text-rose-400" />
+                            <span>Lihat Nota</span>
+                          </button>
+                        )}
+                        {onDeleteExpense && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteExpense(k.id, k.title)}
+                            className="p-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600 active:scale-[0.98] text-rose-300 hover:text-white transition duration-150 cursor-pointer"
+                            title="Hapus Pengeluaran"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -311,10 +484,20 @@ function ExpenseSection({
                     {k.expense_date || "-"}
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <div className="font-mono tabular-nums font-bold text-rose-400 text-xs">
                     -Rp {formatRupiah(k.amount)}
                   </div>
+                  {k.receipt_url && (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewNote(k)}
+                      className="px-2 py-1 rounded-lg bg-zinc-800 text-zinc-200 border border-zinc-700 text-[10px] font-semibold inline-flex items-center gap-1"
+                    >
+                      <Receipt className="w-3 h-3 text-rose-400" />
+                      <span>Nota</span>
+                    </button>
+                  )}
                   {onDeleteExpense && (
                     <button
                       type="button"

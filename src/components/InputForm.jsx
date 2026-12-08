@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "../supabaseClient";
 import qrisImg from "../assets/qris.jpeg";
-import { compressImageToBlob, formatRupiah, getCurrentMonthLabel } from "../utils/formatters";
+import { formatRupiah, getCurrentMonthLabel } from "../utils/formatters";
+import { compressReceiptPhoto } from "../utils/rustEngine";
+import { buildTxLockKey, saveTxRateLock } from "../utils/kasSettings";
 import {
   Check,
   Copy,
@@ -17,9 +19,16 @@ import {
 
 const RECEIPTS_BUCKET = "receipts";
 
-export default function InputForm({ onSuccess, onShowToast, prefillData, onClearPrefill }) {
+export default function InputForm({
+  weeklyRate = 20000,
+  onSuccess,
+  onShowToast,
+  prefillData,
+  onClearPrefill,
+}) {
+  const safeRate = Math.max(1000, parseInt(weeklyRate, 10) || 20000);
   const [nominal, setNominal] = useState(() =>
-    prefillData?.amount ? String(prefillData.amount) : "20000"
+    prefillData?.amount ? String(prefillData.amount) : String(safeRate)
   );
   const [keterangan, setKeterangan] = useState(() => prefillData?.keterangan || "");
   const [paymentMethod, setPaymentMethod] = useState(
@@ -103,6 +112,7 @@ export default function InputForm({ onSuccess, onShowToast, prefillData, onClear
   };
 
   const handleSimpanTransaksi = async () => {
+    if (loading) return;
     setLoading(true);
     setErrorMsg("");
 
@@ -114,18 +124,19 @@ export default function InputForm({ onSuccess, onShowToast, prefillData, onClear
       if (numericAmount <= 0) throw new Error("Nominal tidak valid.");
 
       const txDate = transactionDate || new Date().toISOString().split("T")[0];
-      const safeSlug = currentUserName
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "") || "anggota";
+      const safeSlug =
+        currentUserName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "") || "anggota";
 
-      // 1. Kompres gambar di sisi klien lalu upload ke Supabase Storage bucket 'receipts'
-      const compressedBlob = await compressImageToBlob(buktiFile, 960, 0.72);
+      // 1. Kompres gambar di sisi klien via Rust WASM lalu upload ke Supabase Storage
+      const compressed = await compressReceiptPhoto(buktiFile, 960, 75);
       const storagePath = `${txDate}/${Date.now()}-${safeSlug}.jpg`;
 
       const { error: uploadError } = await supabase.storage
         .from(RECEIPTS_BUCKET)
-        .upload(storagePath, compressedBlob, {
+        .upload(storagePath, compressed.blob, {
           contentType: "image/jpeg",
           cacheControl: "3600",
           upsert: false,
@@ -147,32 +158,58 @@ export default function InputForm({ onSuccess, onShowToast, prefillData, onClear
         ? `${currentUserName} - ${keterangan.trim()}`
         : currentUserName;
 
-      // 2. Simpan URL publik Storage (bukan Base64 mentah) ke database
-      const { error } = await supabase.from("transactions").insert([
-        {
-          payer_name: finalPayerName,
-          amount: numericAmount,
-          payment_method: paymentMethod,
-          transaction_type: "income",
-          transaction_date: txDate,
-          officer_name: currentUserName,
-          status: "pending",
-          description: receiptPublicUrl,
-        },
-      ]);
+      // Historical Rate Lock: kunci jumlah minggu terbayar & tarif aktif saat transaksi dibuat
+      const lockedWeeksCovered = Math.floor(numericAmount / safeRate);
+      const baseRecord = {
+        payer_name: finalPayerName,
+        amount: numericAmount,
+        payment_method: paymentMethod,
+        transaction_type: "income",
+        transaction_date: txDate,
+        officer_name: currentUserName,
+        status: "pending",
+        description: receiptPublicUrl,
+      };
+
+      // 2. Simpan ke database (sertakan weeks_covered & applied_rate dengan fallback jika kolom belum dimigrasi)
+      let { data: insertedRows, error } = await supabase
+        .from("transactions")
+        .insert([
+          {
+            ...baseRecord,
+            weeks_covered: lockedWeeksCovered,
+            applied_rate: safeRate,
+          },
+        ])
+        .select("id");
+
+      if (error && /weeks_covered|applied_rate/i.test(String(error.message || ""))) {
+        const fb = await supabase
+          .from("transactions")
+          .insert([baseRecord])
+          .select("id");
+        insertedRows = fb.data;
+        error = fb.error;
+      }
 
       if (error) throw error;
 
+      const lockInfo = { weeks_covered: lockedWeeksCovered, applied_rate: safeRate };
+      if (insertedRows?.[0]?.id) {
+        saveTxRateLock(insertedRows[0].id, lockInfo);
+      }
+      saveTxRateLock(buildTxLockKey(baseRecord), lockInfo);
+
       if (onShowToast) {
         onShowToast(
-          `Pembayaran Rp ${formatRupiah(numericAmount)} berhasil dikirim! Menunggu verifikasi admin.`,
+          `Pembayaran Rp ${formatRupiah(numericAmount)} (${lockedWeeksCovered} minggu) berhasil dikirim! Menunggu verifikasi admin.`,
           "success"
         );
       }
 
       // Reset form
       setKeterangan("");
-      setNominal("20000");
+      setNominal(String(safeRate));
       setTransactionDate(new Date().toISOString().split("T")[0]);
       setBuktiFile(null);
       setPreviewUrl(null);
@@ -330,8 +367,44 @@ export default function InputForm({ onSuccess, onShowToast, prefillData, onClear
             </div>
           )}
 
-          {/* Quick Amount Chips */}
-          <div className="mb-3.5 space-y-2">
+          {/* Pintasan Rapel Mingguan + Nominal Cepat */}
+          <div className="mb-3.5 space-y-2.5">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-400 font-bold">
+                  Bayar Sekaligus (Rapel • Rp {formatRupiah(safeRate)}/mgg)
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[1, 2, 4, 5].map((weeks) => {
+                  const total = weeks * safeRate;
+                  const isActiveRapel = Number(nominal) === total;
+                  return (
+                    <button
+                      key={weeks}
+                      type="button"
+                      onClick={() => {
+                        setNominal(String(total));
+                        if (!keterangan.trim()) {
+                          setKeterangan(`Rapel ${weeks} Minggu`);
+                        }
+                      }}
+                      className={`py-2 px-1.5 rounded-xl text-[11px] font-bold transition duration-150 active:scale-[0.98] border cursor-pointer text-center ${
+                        isActiveRapel
+                          ? "bg-emerald-600 text-white border-emerald-500 shadow-sm"
+                          : "bg-zinc-950 text-zinc-200 hover:text-white border-zinc-800 hover:border-zinc-700"
+                      }`}
+                    >
+                      <div>{weeks} Mgg</div>
+                      <div className="text-[9px] font-mono tabular-nums opacity-80">
+                        Rp {formatRupiah(total)}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 font-bold">
                 Nominal Cepat
@@ -399,8 +472,21 @@ export default function InputForm({ onSuccess, onShowToast, prefillData, onClear
                   onChange={handleNominalChange}
                   required
                   placeholder="Contoh: 20000"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-orange-500 text-sm font-mono font-bold text-white outline-none transition"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-orange-500 text-sm font-mono tabular-nums font-bold text-white outline-none transition"
                 />
+                {(parseInt(nominal, 10) || 0) > 0 && (
+                  <p className="mt-1 text-[11px] text-emerald-400 font-medium tabular-nums">
+                    Setara{" "}
+                    <strong>{Math.floor((parseInt(nominal, 10) || 0) / safeRate)} minggu</strong>{" "}
+                    iuran (tarif Rp {formatRupiah(safeRate)}/minggu)
+                    {(parseInt(nominal, 10) || 0) % safeRate > 0 && (
+                      <span className="text-amber-300">
+                        {" "}
+                        • sisa deposit Rp {formatRupiah((parseInt(nominal, 10) || 0) % safeRate)}
+                      </span>
+                    )}
+                  </p>
+                )}
               </div>
 
               <div>

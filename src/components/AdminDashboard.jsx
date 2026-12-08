@@ -1,6 +1,7 @@
 import React from "react";
 import FilterBar from "./FilterBar";
 import MonthlyCashflowSummary from "./MonthlyCashflowSummary";
+import KasAuditCard from "./KasAuditCard";
 import TransactionTable from "./TransactionTable";
 import ExpenseSection from "./ExpenseSection";
 import MemberManagement from "./MemberManagement";
@@ -34,6 +35,11 @@ export default function AdminDashboard({
 
   filteredTransaksi = [],
   filteredKasKeluar = [],
+  allTransaksi = [],
+  allKasKeluar = [],
+  user,
+  weeklyRate = 20000,
+  elapsedWeeks = 4,
   members = [],
   memberStats = [],
   monthlyMatrix = [],
@@ -51,6 +57,7 @@ export default function AdminDashboard({
   onEditTransaction,
   onDeleteTransaction,
   onViewProof,
+  onViewReceipt,
   onAddExpense,
   onDeleteExpense,
   onAddMember,
@@ -120,6 +127,24 @@ export default function AdminDashboard({
         incomeCount={filteredTransaksi.length}
         expenseCount={filteredKasKeluar.length}
         loading={loadingData}
+      />
+
+      {/* Audit Kas Rust WASM, Unduh Laporan PDF SHA-256, Cek Kwitansi & Backup JSON */}
+      <KasAuditCard
+        isAdmin={true}
+        user={user}
+        transaksi={allTransaksi}
+        filteredTransaksi={filteredTransaksi}
+        filteredKasKeluar={filteredKasKeluar}
+        kasKeluar={allKasKeluar}
+        members={members}
+        weeklyRate={weeklyRate}
+        elapsedWeeks={elapsedWeeks}
+        periodeLabel={periodeLabel}
+        filteredTotalIn={filteredTotalIn}
+        filteredTotalOut={filteredTotalOut}
+        filteredSaldoBersih={filteredSaldoBersih}
+        onShowToast={onShowToast}
       />
 
       {/* Navigation Tabs */}
@@ -246,6 +271,7 @@ export default function AdminDashboard({
             onEditTransaction={onEditTransaction}
             onDeleteTransaction={onDeleteTransaction}
             onViewProof={onViewProof}
+            onViewReceipt={onViewReceipt}
             itemsPerPage={15}
           />
         </div>
@@ -268,6 +294,7 @@ export default function AdminDashboard({
           expenses={filteredKasKeluar}
           onAddExpense={onAddExpense}
           onDeleteExpense={onDeleteExpense}
+          onShowToast={onShowToast}
           loading={loadingAction}
           dataLoading={loadingData}
           hasActiveFilter={hasActiveFilter}
@@ -281,9 +308,13 @@ export default function AdminDashboard({
         <MemberManagement
           members={members}
           memberStats={memberStats}
+          transaksi={allTransaksi}
+          weeklyRate={weeklyRate}
+          elapsedWeeks={elapsedWeeks}
           onAddMember={onAddMember}
           onEditMember={onEditMember}
           onDeleteMember={onDeleteMember}
+          onShowToast={onShowToast}
           loading={loadingAction}
         />
       )}

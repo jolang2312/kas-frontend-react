@@ -12,6 +12,7 @@ import {
   Trash2,
   CheckCheck,
   ArrowUpRight,
+  QrCode,
 } from "lucide-react";
 import {
   formatRupiah,
@@ -32,6 +33,7 @@ function TransactionTable({
   onEditTransaction,
   onDeleteTransaction,
   onViewProof,
+  onViewReceipt,
   onResubmit,
   itemsPerPage = 15,
 }) {
@@ -271,6 +273,18 @@ function TransactionTable({
                         </button>
                       )}
 
+                      {onViewReceipt && (
+                        <button
+                          type="button"
+                          onClick={() => onViewReceipt(item)}
+                          className="p-1.5 px-2 rounded-lg bg-emerald-600/15 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/30 text-[11px] font-semibold transition flex items-center gap-1 cursor-pointer"
+                          title="Kwitansi Digital (QR + SHA-256)"
+                        >
+                          <QrCode className="w-3.5 h-3.5" />
+                          <span>Kwitansi</span>
+                        </button>
+                      )}
+
                       {!isAdmin && rejected && onResubmit && (
                         <button
                           type="button"
@@ -420,6 +434,17 @@ function TransactionTable({
                     >
                       <Eye className="w-3 h-3" />
                       <span>Bukti</span>
+                    </button>
+                  )}
+
+                  {onViewReceipt && (
+                    <button
+                      type="button"
+                      onClick={() => onViewReceipt(item)}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold flex items-center gap-1"
+                    >
+                      <QrCode className="w-3 h-3" />
+                      <span>Kwitansi</span>
                     </button>
                   )}
 

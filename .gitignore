@@ -30,3 +30,6 @@ dist-ssr
 *.keystore
 *.jks
 *.apk
+
+# Rust build artifacts
+rust-engine/target/

@@ -6,6 +6,11 @@ import {
   isStatusRejected,
   MONTHLY_KAS_TARGET,
 } from "../utils/formatters";
+import {
+  buildTxLockKey,
+  getMemberExtrasMap,
+  getTxRateLockMap,
+} from "../utils/kasSettings";
 
 const MONTH_SHORT_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const MONTH_FULL_ID = [
@@ -47,14 +52,42 @@ export function useKasData(user) {
   // --- Lightweight Data Fetching (NO heavy Base64 description column on list fetch!) ---
   const fetchTransaksi = useCallback(async () => {
     try {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from("transactions")
         .select(
-          "id, payer_name, amount, payment_method, transaction_type, transaction_date, officer_name, status, rejection_reason"
+          "id, payer_name, amount, payment_method, transaction_type, transaction_date, officer_name, status, rejection_reason, weeks_covered, applied_rate"
         )
         .order("id", { ascending: false });
+
+      if (
+        error &&
+        /weeks_covered|applied_rate/i.test(String(error.message || ""))
+      ) {
+        const fb = await supabase
+          .from("transactions")
+          .select(
+            "id, payer_name, amount, payment_method, transaction_type, transaction_date, officer_name, status, rejection_reason"
+          )
+          .order("id", { ascending: false });
+        data = fb.data;
+        error = fb.error;
+      }
+
       if (error) throw error;
-      setTransaksi(data || []);
+
+      const lockMap = getTxRateLockMap();
+      const enriched = (data || []).map((tx) => {
+        if (tx.weeks_covered != null) return tx;
+        const localLock = lockMap[tx.id] || lockMap[buildTxLockKey(tx)];
+        return localLock
+          ? {
+              ...tx,
+              weeks_covered: localLock.weeks_covered,
+              applied_rate: localLock.applied_rate,
+            }
+          : tx;
+      });
+      setTransaksi(enriched);
     } catch (err) {
       console.error("Gagal memuat transaksi:", err.message);
     }
@@ -62,10 +95,20 @@ export function useKasData(user) {
 
   const fetchKasKeluar = useCallback(async () => {
     try {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from("expenses")
-        .select("id, title, amount, expense_date")
+        .select("id, title, amount, expense_date, receipt_url")
         .order("id", { ascending: false });
+
+      if (error && /receipt_url/i.test(String(error.message || ""))) {
+        const fb = await supabase
+          .from("expenses")
+          .select("id, title, amount, expense_date")
+          .order("id", { ascending: false });
+        data = fb.data;
+        error = fb.error;
+      }
+
       if (!error && data) setKasKeluar(data);
     } catch (err) {
       console.error("Gagal memuat pengeluaran:", err.message);
@@ -74,23 +117,42 @@ export function useKasData(user) {
 
   const fetchAnggota = useCallback(async () => {
     try {
-      // Never select `password` column; gracefully fallback if `phone` column isn't migrated yet
+      // Never select `password` column; gracefully fallback if optional columns aren't migrated yet
       let { data, error } = await supabase
         .from("users")
-        .select("id, name, email, role, phone")
+        .select("id, name, email, role, phone, avatar_url, division")
         .order("id", { ascending: true });
 
-      if (error && String(error.message || "").toLowerCase().includes("phone")) {
-        const fallback = await supabase
+      if (
+        error &&
+        /avatar_url|division|phone/i.test(String(error.message || ""))
+      ) {
+        let fb = await supabase
           .from("users")
-          .select("id, name, email, role")
+          .select("id, name, email, role, phone")
           .order("id", { ascending: true });
-        data = fallback.data;
-        error = fallback.error;
+        if (fb.error && /phone/i.test(String(fb.error.message || ""))) {
+          fb = await supabase
+            .from("users")
+            .select("id, name, email, role")
+            .order("id", { ascending: true });
+        }
+        data = fb.data;
+        error = fb.error;
       }
 
       if (error) throw error;
-      setAnggotaList(data || []);
+      const extrasMap = getMemberExtrasMap();
+      const enriched = (data || []).map((m) => {
+        const localExtra = extrasMap[String(m.id)] || extrasMap[String(m.email || "").toLowerCase()];
+        if (!localExtra) return m;
+        return {
+          ...m,
+          avatar_url: m.avatar_url || localExtra.avatar_url || "",
+          division: m.division || localExtra.division || "",
+        };
+      });
+      setAnggotaList(enriched);
     } catch (err) {
       console.error("Gagal memuat daftar anggota:", err.message);
     }

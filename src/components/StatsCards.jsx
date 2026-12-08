@@ -1,6 +1,7 @@
-import React, { memo } from "react";
-import { Wallet, ArrowUpRight, ArrowDownRight, CheckCircle2 } from "lucide-react";
+import React, { memo, useState } from "react";
+import { Wallet, ArrowUpRight, ArrowDownRight, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { formatRupiah } from "../utils/formatters";
+import { loadPrivacyMode, savePrivacyMode } from "../utils/kasSettings";
 
 function StatsCards({
   isAdmin,
@@ -15,6 +16,17 @@ function StatsCards({
   activeFilter = "all",
   onSelectFilter,
 }) {
+  const [hideBalance, setHideBalance] = useState(() => loadPrivacyMode());
+
+  const togglePrivacy = (e) => {
+    e.stopPropagation();
+    const next = !hideBalance;
+    setHideBalance(next);
+    savePrivacyMode(next);
+  };
+
+  const maskRupiah = (val) => (hideBalance ? "••••••" : formatRupiah(val));
+
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
       {/* Card 1: Saldo Bersih / Total Kas Terverifikasi */}
@@ -34,12 +46,23 @@ function StatsCards({
           <span className="text-[11px] font-mono tracking-wider uppercase text-orange-400 font-semibold">
             {isAdmin ? "TOTAL SALDO KAS" : "KAS SAYA TERVERIFIKASI"}
           </span>
-          <div className="p-2 rounded-xl bg-orange-500/10 text-orange-400 border border-orange-500/20">
-            <Wallet className="w-4 h-4" />
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={togglePrivacy}
+              aria-label={hideBalance ? "Tampilkan saldo" : "Sembunyikan saldo"}
+              title={hideBalance ? "Tampilkan saldo" : "Mode privasi (sembunyikan saldo)"}
+              className="p-2 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800 active:scale-[0.95] transition duration-150 cursor-pointer"
+            >
+              {hideBalance ? <EyeOff className="w-4 h-4 text-orange-400" /> : <Eye className="w-4 h-4" />}
+            </button>
+            <div className="p-2 rounded-xl bg-orange-500/10 text-orange-400 border border-orange-500/20">
+              <Wallet className="w-4 h-4" />
+            </div>
           </div>
         </div>
         <div className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight font-mono tabular-nums">
-          Rp {formatRupiah(isAdmin ? saldoBersih : totalVerifiedUser)}
+          Rp {maskRupiah(isAdmin ? saldoBersih : totalVerifiedUser)}
         </div>
         <div className="mt-3 pt-2.5 border-t border-zinc-800/80 flex items-center justify-between text-xs text-zinc-400">
           <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
@@ -74,7 +97,7 @@ function StatsCards({
           </div>
         </div>
         <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400 tracking-tight font-mono tabular-nums">
-          +Rp {formatRupiah(totalIn)}
+          +Rp {maskRupiah(totalIn)}
         </div>
         <div className="mt-3 pt-2.5 border-t border-zinc-800/80 flex items-center justify-between text-xs text-zinc-400">
           <span>{transaksiCount} Transaksi Masuk</span>
@@ -110,7 +133,7 @@ function StatsCards({
           </div>
         </div>
         <div className="text-2xl sm:text-3xl font-extrabold text-rose-400 tracking-tight font-mono tabular-nums">
-          -Rp {formatRupiah(totalOut)}
+          -Rp {maskRupiah(totalOut)}
         </div>
         <div className="mt-3 pt-2.5 border-t border-zinc-800/80 flex items-center justify-between text-xs text-zinc-400">
           <span>{pengeluaranCount} Catatan Pengeluaran</span>

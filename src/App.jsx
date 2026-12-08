@@ -4,6 +4,13 @@ import logoImg from "./assets/logo.jpeg";
 import { useKasData } from "./hooks/useKasData";
 import { exportToCSV, printReport, buildWhatsAppSummary } from "./utils/exportUtils";
 import { getCurrentMonthRange, getLabelPeriode, getGreetingByTime } from "./utils/formatters";
+import {
+  clearPinConfig,
+  computeElapsedWeeks,
+  loadKasRateSettings,
+  loadPinConfig,
+  saveKasRateSettings,
+} from "./utils/kasSettings";
 
 // Core Components
 import LightBackground from "./components/LightBackground";
@@ -15,6 +22,8 @@ import LoginPage from "./components/LoginPage";
 import ProofModal from "./components/ProofModal";
 import ConfirmModal from "./components/ConfirmModal";
 import EditTransactionModal from "./components/EditTransactionModal";
+import DigitalReceiptModal from "./components/DigitalReceiptModal";
+import AppLockScreen from "./components/AppLockScreen";
 import Toast from "./components/Toast";
 import DeveloperFooter from "./components/DeveloperFooter";
 import InstallAppBanner from "./components/InstallAppBanner";
@@ -73,6 +82,10 @@ export default function App() {
   const [editingTx, setEditingTx] = useState(null);
   const [savingEditTx, setSavingEditTx] = useState(false);
   const [receiptPrefill, setReceiptPrefill] = useState(null);
+  const [selectedReceiptTx, setSelectedReceiptTx] = useState(null);
+  const [rateSettings, setRateSettings] = useState(() => loadKasRateSettings());
+  const [pinConfig, setPinConfig] = useState(() => loadPinConfig());
+  const [isPinLocked, setIsPinLocked] = useState(() => Boolean(loadPinConfig()));
 
   // Toast Notification State
   const [toast, setToast] = useState(null);
@@ -150,7 +163,25 @@ export default function App() {
     setAdminTab("transaksi");
     setStatsActiveCard("all");
     setReceiptPrefill(null);
+    setIsPinLocked(false);
     showToast("Anda telah keluar dari akun.", "info");
+  };
+
+  const handleForgotPinLogout = () => {
+    clearPinConfig();
+    setPinConfig(null);
+    setIsPinLocked(false);
+    sessionStorage.removeItem("user");
+    setUser(null);
+    setAdminTab("transaksi");
+    setStatsActiveCard("all");
+    setReceiptPrefill(null);
+    showToast("PIN dihapus. Silakan login ulang dan buat PIN baru.", "info");
+  };
+
+  const handleUpdateRateSettings = (nextSettings) => {
+    const saved = saveKasRateSettings(nextSettings);
+    setRateSettings(saved);
   };
 
   // --- SECURE PROFILE UPDATE VIA RPC ---
@@ -289,7 +320,20 @@ export default function App() {
 
   const handleTambahKasKeluar = async (data) => {
     try {
-      const { error } = await supabase.from("expenses").insert([data]);
+      let { error } = await supabase.from("expenses").insert([data]);
+      if (error && /receipt_url/i.test(String(error.message || ""))) {
+        const { receipt_url: _omit, ...fallbackData } = data;
+        const fb = await supabase.from("expenses").insert([fallbackData]);
+        error = fb.error;
+        if (!error) {
+          showToast(
+            "Pengeluaran disimpan. Jalankan migrasi SQL agar kolom receipt_url aktif di DB.",
+            "info"
+          );
+          kas?.fetchKasKeluar?.();
+          return true;
+        }
+      }
       if (error) throw error;
       showToast("Pengeluaran berhasil dicatat!", "success");
       kas?.fetchKasKeluar?.();
@@ -323,7 +367,12 @@ export default function App() {
 
   const handleTambahAnggota = async (data) => {
     try {
-      const { error } = await supabase.from("users").insert([data]);
+      let { error } = await supabase.from("users").insert([data]);
+      if (error && /avatar_url|division|phone/i.test(String(error.message || ""))) {
+        const { avatar_url: _a, division: _d, ...fallbackData } = data;
+        const fb = await supabase.from("users").insert([fallbackData]);
+        error = fb.error;
+      }
       if (error) throw error;
       showToast(`Anggota "${data.name}" berhasil ditambahkan!`, "success");
       kas?.fetchAnggota?.();
@@ -336,7 +385,12 @@ export default function App() {
 
   const handleSaveEditAnggota = async (userId, payload) => {
     try {
-      const { error } = await supabase.from("users").update(payload).eq("id", userId);
+      let { error } = await supabase.from("users").update(payload).eq("id", userId);
+      if (error && /avatar_url|division/i.test(String(error.message || ""))) {
+        const { avatar_url: _a, division: _d, ...fallbackPayload } = payload;
+        const fb = await supabase.from("users").update(fallbackPayload).eq("id", userId);
+        error = fb.error;
+      }
       if (error) throw error;
       showToast("Data anggota berhasil diperbarui!", "success");
       kas?.fetchAnggota?.();
@@ -518,6 +572,7 @@ export default function App() {
   };
 
   const greeting = getGreetingByTime();
+  const elapsedWeeks = computeElapsedWeeks(rateSettings.startDate);
 
   return (
     <div className="min-h-screen bg-[#030306] text-zinc-100 font-sans antialiased selection:bg-orange-500/30 selection:text-white relative">
@@ -525,6 +580,14 @@ export default function App() {
       <LightBackground />
       <Toast toast={toast} onClose={() => setToast(null)} />
       <InstallAppBanner hasFloatingChat={Boolean(user)} onInstalled={handlePwaInstalled} />
+      {user && pinConfig && isPinLocked && (
+        <AppLockScreen
+          userName={user.name}
+          pinConfig={pinConfig}
+          onUnlock={() => setIsPinLocked(false)}
+          onForgotPinLogout={handleForgotPinLogout}
+        />
+      )}
 
       {/* MAS YUD CHATBOT */}
       {user && (
@@ -549,6 +612,11 @@ export default function App() {
       )}
 
       <ProofModal proof={selectedProof} onClose={() => setSelectedProof(null)} />
+      <DigitalReceiptModal
+        transaction={selectedReceiptTx}
+        onClose={() => setSelectedReceiptTx(null)}
+        onShowToast={showToast}
+      />
       <EditTransactionModal
         key={editingTx?.id || "closed"}
         transaction={editingTx}
@@ -628,7 +696,16 @@ export default function App() {
               />
             )}
 
-            <ProfileSettings key={user.name} user={user} onUpdateProfile={handleUpdateProfile} />
+            <ProfileSettings
+              key={user.name}
+              user={user}
+              isAdmin={kas.isAdmin || false}
+              rateSettings={rateSettings}
+              onUpdateRateSettings={handleUpdateRateSettings}
+              onUpdateProfile={handleUpdateProfile}
+              onPinChanged={(cfg) => setPinConfig(cfg)}
+              onShowToast={showToast}
+            />
 
             {/* Role-Specific Dashboard */}
             {kas.isAdmin ? (
@@ -663,6 +740,11 @@ export default function App() {
                     hasActiveFilter={kas.hasActiveFilter || false}
                     filteredTransaksi={kas.filteredTransaksiAdmin || []}
                     filteredKasKeluar={kas.filteredKasKeluarAdmin || []}
+                    allTransaksi={kas.transaksi || []}
+                    allKasKeluar={kas.kasKeluar || []}
+                    user={user}
+                    weeklyRate={rateSettings.weeklyRate}
+                    elapsedWeeks={elapsedWeeks}
                     members={kas.anggotaList || []}
                     memberStats={kas.memberStats || []}
                     monthlyMatrix={kas.monthlyMatrix || []}
@@ -679,6 +761,7 @@ export default function App() {
                     onEditTransaction={setEditingTx}
                     onDeleteTransaction={handleDeleteTransaction}
                     onViewProof={setSelectedProof}
+                    onViewReceipt={setSelectedReceiptTx}
                     onAddExpense={handleTambahKasKeluar}
                     onDeleteExpense={handleHapusKasKeluar}
                     onAddMember={handleTambahAnggota}
@@ -701,10 +784,14 @@ export default function App() {
                   <MemberDashboard
                     user={user}
                     transaksi={kas.myTransaksiFiltered || []}
+                    allTransaksi={kas.transaksi || []}
+                    allKasKeluar={kas.kasKeluar || []}
                     filteredKasKeluar={kas.filteredKasKeluarAdmin || []}
                     filteredTotalIn={kas.filteredTotalIn || 0}
                     filteredTotalOut={kas.filteredTotalOut || 0}
                     filteredSaldoBersih={kas.filteredSaldoBersih || 0}
+                    weeklyRate={rateSettings.weeklyRate}
+                    elapsedWeeks={elapsedWeeks}
                     loadingData={kas.loadingData || false}
                     myRejectedList={kas.myRejectedList || []}
                     externalPrefill={receiptPrefill}
@@ -723,6 +810,7 @@ export default function App() {
                     onSetBulanIni={handleSetBulanIni}
                     onRefresh={kas.refreshAllData || (() => {})}
                     onViewProof={setSelectedProof}
+                    onViewReceipt={setSelectedReceiptTx}
                     onExportCSV={handleExportCSV}
                     onPrintPDF={handlePrintPDF}
                     onCopySummary={handleCopySummary}
